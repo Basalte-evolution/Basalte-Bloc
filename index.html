@@ -820,7 +820,7 @@ function chip(id,extra,cls){const o=(D&&ouvById(D,id))||ouvAll(id);if(!o)return 
 
 /* ═══════════════ VUE PLANNING ═══════════════ */
 function vPlanning(el){
-  const today=todayStr();const alerts=verifier(D);const errS=new Set(alerts.filter(a=>a.s&&a.niv==='err').map(a=>a.s));
+  const today=todayStr();const alerts=verifier(D);const errS=new Set(ROLE==='admin'?alerts.filter(a=>a.s&&a.niv==='err').map(a=>a.s):[]);
   const nErr=alerts.filter(a=>a.niv==='err').length;
   const multi=Object.keys(ANS).length>1;
   const ban=ROLE==='admin'&&(multi||!PUB[CUR])?(PUB[CUR]
