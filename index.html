@@ -295,7 +295,15 @@ input[type=date]{display:block;min-height:40px;-webkit-appearance:none;appearanc
    Laisse null pour utiliser l'app en mode local (données dans ce
    navigateur uniquement, sans PIN ni compte admin).
    ═══════════════════════════════════════════════════════════════ */
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDUSbMtx0shisK-Ok2Be1DgHq4ybjvPBgg",
+  authDomain: "basalte-bloc.firebaseapp.com",
+  databaseURL: "https://basalte-bloc-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "basalte-bloc",
+  storageBucket: "basalte-bloc.firebasestorage.app",
+  messagingSenderId: "354537878389",
+  appId: "1:354537878389:web:466804820d39208b91993c"
+};
 /* Exemple :
 const FIREBASE_CONFIG = {
   apiKey: "…", authDomain: "basalte-bloc.firebaseapp.com",
@@ -787,7 +795,7 @@ function startApp(){
   if(fbdb)fbListen();
   if(!fbdb)$('syncDot').title='Mode local';VIEW='planning';FILTRE=ROLE==='ouvreur'?ME:'';render();
 }
-$('logoutBtn').onclick=()=>{ if(fb&&firebase.auth().currentUser)firebase.auth().signOut(); location.reload(); };
+$('logoutBtn').onclick=async()=>{ try{ if(fb&&firebase.auth().currentUser)await firebase.auth().signOut(); }catch(e){} location.reload(); };
 
 /* ═══════════════ NAVIGATION ═══════════════ */
 function nbNouveaux(){return Object.values(SIG).filter(s=>s.statut==='nouveau').length;}
