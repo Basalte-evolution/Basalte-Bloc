@@ -484,7 +484,8 @@ function generer(D,depuis,opts){
   opts=opts||{};const essais=opts.essais||220;const garder=opts.garder!==false;
   const prev={};D.sessions.forEach(s=>prev[s.id]=new Set(s.slots.filter(x=>x.ouv).map(x=>x.ouv)));
   const today=todayStr();
-  const libres=D.sessions.filter(s=>s.date>=depuis&&!s.lock&&s.statut!=='annulee'&&s.statut!=='nonfaite').sort((a,b)=>a.date.localeCompare(b.date)||a.site.localeCompare(b.site));
+  const jusqua=opts.jusqua||D.params.fin;
+  const libres=D.sessions.filter(s=>s.date>=depuis&&s.date<=jusqua&&!s.lock&&s.statut!=='annulee'&&s.statut!=='nonfaite').sort((a,b)=>a.date.localeCompare(b.date)||a.site.localeCompare(b.site));
   const libSet=new Set(libres.map(s=>s.id));
   const fixes=D.sessions.filter(s=>!libSet.has(s.id));
   const ouvs=D.ouvreurs.filter(o=>o.hSem>0||true);
@@ -495,7 +496,11 @@ function generer(D,depuis,opts){
     const k=sl.ouv+'|'+wkKey(s.date);fixWk[k]=(fixWk[k]||0)+1;const k2=sl.ouv+'|'+s.site+'|'+mKey(s.date);fixMs[k2]=(fixMs[k2]||0)+1;const k3=sl.ouv+'|'+s.site+'|'+wkKey(s.date);fixWs[k3]=(fixWs[k3]||0)+1;});});
   // besoin & capacités
   const besoin=libres.reduce((a,s)=>a+s.nb*s.duree,0);
-  const cap={};ouvs.forEach(o=>cap[o.id]=Math.max(0,contratHeures(D,o)-base[o.id].h));
+  // capacité sur la période : contrat restant au prorata de la période, moins les heures déjà fixées dedans
+  const avant={},dans={};ouvs.forEach(o=>{avant[o.id]=0;dans[o.id]=0;});
+  fixes.forEach(s=>{if(!slotCounts(s)||s.date>jusqua)return;s.slots.forEach(sl=>{if(!sl.ouv||sl.absent||avant[sl.ouv]==null||(sl.trait&&sl.trait!=='dues'))return;if(s.date<depuis)avant[sl.ouv]+=s.duree;else dans[sl.ouv]+=s.duree;});});
+  const frac=jusqua>=D.params.fin?1:(daysBetween(depuis,jusqua)+1)/Math.max(1,daysBetween(depuis,D.params.fin)+1);
+  const cap={};ouvs.forEach(o=>cap[o.id]=Math.max(0,(contratHeures(D,o)-avant[o.id])*frac-dans[o.id]));
   const capTot=Object.values(cap).reduce((a,b)=>a+b,0);
   const cible={};
   const repart=opts.repartition||D.params.repartition;
@@ -609,8 +614,8 @@ function reparer(N,libSet){
 
 
 /* Mode « changements minimaux » : garde tout ce qui est valide, ne remplit que les trous */
-function combler(D,depuis){
-  const N=clone(D);const libSet=new Set(N.sessions.filter(s=>s.date>=depuis&&!s.lock&&s.statut!=='annulee'&&s.statut!=='nonfaite').map(s=>s.id));
+function combler(D,depuis,jusqua){
+  jusqua=jusqua||D.params.fin;const N=clone(D);const libSet=new Set(N.sessions.filter(s=>s.date>=depuis&&s.date<=jusqua&&!s.lock&&s.statut!=='annulee'&&s.statut!=='nonfaite').map(s=>s.id));
   N.sessions.forEach(s=>{if(!libSet.has(s.id))return;s.slots.forEach(sl=>{if(!sl.ouv||sl.absent)return;const id=sl.ouv;sl.ouv=null;if(peut(N,s,id))sl.ouv=id;else{sl.remplace=sl.remplace||id;}});});
   const B=bilan(N,todayStr());let vides=0;
   N.sessions.forEach(s=>{if(!libSet.has(s.id))return;s.slots.forEach(sl=>{if(sl.ouv)return;
@@ -963,22 +968,23 @@ function sessionDialog(id){
 /* ═══════════════ RECALCUL ═══════════════ */
 function recalcDialog(depuisDef,raison,modeDef){
   const today=todayStr();const def=depuisDef||(today>D.params.debut?today:D.params.debut);
-  modal(`<h3>Recalculer le reste de l'année</h3><p class="muted small">Les sessions avant la date choisie, les sessions verrouillées 🔒, non faites et annulées sont conservées. Les heures déjà comptées et les congés sont pris en compte.${raison?'<br>'+esc(raison):''}</p>
-    <div class="f-inline"><div class="field"><label>À partir du</label><input type="date" id="rcD" value="${def}" min="${D.params.debut}" max="${D.params.fin}"></div>
+  modal(`<h3>Générer / recalculer le planning</h3><p class="muted small">Seules les sessions entre les deux dates sont recalculées. Les sessions en dehors, les sessions verrouillées 🔒, non faites et annulées sont conservées. Les heures déjà comptées et les congés sont pris en compte.${raison?'<br>'+esc(raison):''}</p>
+    <div class="f-inline"><div class="field"><label>Du</label><input type="date" id="rcD" value="${def}" min="${D.params.debut}" max="${D.params.fin}"></div>
+    <div class="field"><label>Au</label><input type="date" id="rcF" value="${D.params.fin}" min="${D.params.debut}" max="${D.params.fin}"></div>
     <div class="field"><label>Méthode</label><select id="rcM"><option value="reeq">Rééquilibrer les heures (en gardant au maximum le planning)</option><option value="trous">Changements minimaux : remplir seulement les trous</option><option value="neuf">Repartir de zéro sur la période</option></select></div>
     <div class="field"><label>Heures non planifiées</label><select id="rcR"><option value="egale" ${D.params.repartition==='egale'?'selected':''}>Réparties à parts égales</option><option value="prorata" ${D.params.repartition==='prorata'?'selected':''}>Au prorata des contrats</option><option value="actuelle">Garder la répartition actuelle</option></select></div></div>
     <div class="foot"><button class="btn" data-x>Annuler</button><button class="btn pri" data-ok>Calculer l'aperçu</button></div>`,(m,close)=>{
     m.querySelector('[data-x]').onclick=close;
     if(modeDef)m.querySelector('#rcM').value=modeDef;
-    m.querySelector('[data-ok]').onclick=()=>{const d=m.querySelector('#rcD').value;const rp=m.querySelector('#rcR').value;if(rp!=='actuelle')D.params.repartition=rp;m.querySelector('[data-ok]').textContent='Calcul…';
-      const mo=m.querySelector('#rcM').value;setTimeout(()=>{const r=mo==='trous'?combler(D,d):generer(D,d,{garder:mo==='reeq',repartition:rp});close();apercu(r,d);},30);};
+    m.querySelector('[data-ok]').onclick=()=>{const d=m.querySelector('#rcD').value,f=m.querySelector('#rcF').value;if(!d||!f||f<d){toast('Dates invalides');return;}const rp=m.querySelector('#rcR').value;if(rp!=='actuelle')D.params.repartition=rp;m.querySelector('[data-ok]').textContent='Calcul…';
+      const mo=m.querySelector('#rcM').value;setTimeout(()=>{const r=mo==='trous'?combler(D,d,f):generer(D,d,{garder:mo==='reeq',repartition:rp,jusqua:f});r.jusqua=f;close();apercu(r,d);},30);};
   });
 }
 function apercu(r,depuis){
   const today=todayStr();const B0=bilan(D,today),B1=bilan(r.D,today);
   let chg=0;D.sessions.forEach((s,i)=>{const t=r.D.sessions[i];if(JSON.stringify(s.slots.map(x=>x.ouv).sort())!==JSON.stringify(t.slots.map(x=>x.ouv).sort()))chg++;});
   const al=verifier(r.D).filter(a=>a.niv==='err').length;
-  modal(`<h3>Aperçu du recalcul</h3><p class="muted small">À partir du ${frD(depuis)} · ${chg} session(s) modifiée(s) · ${al?`<span class="neg">${al} alerte(s)</span>`:'<span class="pos">toutes les règles respectées</span>'}${r.vides?` · <span class="neg">${r.vides} poste(s) impossible(s) à pourvoir</span>`:''}</p>
+  modal(`<h3>Aperçu du recalcul</h3><p class="muted small">Du ${frD(depuis)} au ${frD(r.jusqua||D.params.fin)} · ${chg} session(s) modifiée(s) · ${al?`<span class="neg">${al} alerte(s)</span>`:'<span class="pos">toutes les règles respectées</span>'}${r.vides?` · <span class="neg">${r.vides} poste(s) impossible(s) à pourvoir</span>`:''}</p>
     ${isFinite(r.capTot)&&r.capTot<r.besoin?`<div class="al err">Il manque ${hfmt(r.besoin-r.capTot)} de contrat pour couvrir toutes les sessions restantes : des heures en plus seront nécessaires.</div>`:''}
     <div class="tw"><table class="t"><thead><tr><th>Ouvreur</th><th class="n">Planifiées avant</th><th class="n">Après</th><th class="n">Heures dues après</th></tr></thead><tbody>
     ${D.ouvreurs.map(o=>`<tr><td>${chip(o.id)}</td><td class="n">${hfmt(B0[o.id].planif)}</td><td class="n">${hfmt(B1[o.id].planif)}</td><td class="n ${B1[o.id].dues<0?'neg':''}">${hfmt(B1[o.id].dues)}</td></tr>`).join('')}
@@ -986,7 +992,7 @@ function apercu(r,depuis){
     <p class="small muted">En acceptant, l'état actuel est sauvegardé dans « Versions » : tu pourras revenir en arrière.</p>
     <div class="foot"><button class="btn" data-x>Refuser</button><button class="btn pri" data-ok>Accepter le recalcul</button></div>`,(m,close)=>{
     m.querySelector('[data-x]').onclick=close;
-    m.querySelector('[data-ok]').onclick=()=>{snapshot(`Avant recalcul du ${frD(depuis)}`);D=r.D;save();close();render();toast('Planning recalculé');};
+    m.querySelector('[data-ok]').onclick=()=>{snapshot(`Avant recalcul du ${frD(depuis)} au ${frD(r.jusqua||D.params.fin)}`);D=r.D;save();close();render();toast('Planning recalculé');};
   });
 }
 
