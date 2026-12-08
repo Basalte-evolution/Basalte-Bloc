@@ -70,6 +70,10 @@ nav.tabs::-webkit-scrollbar{display:none}
 .yr{background:none;border:none;color:var(--mut);font-weight:800;font-size:13.5px;padding:5px 11px;border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .yr.on{background:var(--cyan);color:#111}.yr .dr{width:7px;height:7px;border-radius:50%;background:var(--amb)}
 .yr.add{color:var(--cyan);font-size:15px;padding:5px 10px}
+.tg{display:flex;align-items:center;gap:2px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 3px 3px 12px;margin-right:8px;flex:none}
+.tgl{font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--dim);margin-right:6px;white-space:nowrap}
+.tg .tab{padding:5px 11px;font-size:13.5px}
+@media(min-width:700px){nav.tabs{flex-wrap:wrap;row-gap:8px;overflow:visible}}
 .ybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--amb);background:var(--card);border-radius:var(--r);padding:10px 14px;margin-bottom:12px;font-size:13.5px}
 .ybar.pub{border-left-color:var(--grn)}
 .tab.on{background:var(--cyan-bg);color:var(--cyan);border-color:rgba(117,252,248,.35)}
@@ -854,12 +858,14 @@ $('logoutBtn').onclick=async()=>{ try{ if(fb&&firebase.auth().currentUser)await 
 /* ═══════════════ NAVIGATION ═══════════════ */
 function nbNouveaux(){return Object.values(SIG).filter(s=>s.statut==='nouveau').length;}
 function renderTabs(){
-  const T=ROLE==='admin'
-    ?[['planning','Planning'],['heures','Heures'],['bilan','Bilan'],['signalements','Signalements'],['conges','Congés'],['ouvreurs','Ouvreurs'],['regles','Sessions'],['alertes','Alertes'],['versions','Versions'],['exports','Exports'],['parametres','Paramètres']]
-    :[['planning','Planning'],['mes','Mes sessions'],['signaler','Signaler']];
+  const G=ROLE==='admin'
+    ?[['Planification',[['planning','Planning'],['heures','Heures'],['bilan','Bilan'],['regles','Sessions'],['alertes','Alertes']]],
+      ['Équipe',[['ouvreurs','Ouvreurs'],['conges','Congés'],['signalements','Signalements']]],
+      ['Gestion',[['parametres','Paramètres'],['versions','Versions'],['exports','Exports']]]]
+    :[['',[['planning','Planning'],['mes','Mes sessions'],['signaler','Signaler']]]];
   const n=nbNouveaux();
   const Y=anneesVisibles();
-  $('tabs').innerHTML=`<div class="yrs">${Y.map(y=>`<button class="yr ${y===CUR?'on':''}" data-y="${y}" title="${PUB[y]?'Publié':'Brouillon : non visible par les ouvreurs'}">${y}${ROLE==='admin'&&!PUB[y]?'<span class="dr"></span>':''}</button>`).join('')}${ROLE==='admin'?'<button class="yr add" id="yAdd" title="Préparer une nouvelle année">+</button>':''}</div>`+T.map(([k,l])=>`<button class="tab ${VIEW===k?'on':''}" data-v="${k}">${l}${k==='signalements'&&n?`<span class="badge">${n}</span>`:''}</button>`).join('');
+  $('tabs').innerHTML=`<div class="yrs">${Y.map(y=>`<button class="yr ${y===CUR?'on':''}" data-y="${y}" title="${PUB[y]?'Publié':'Brouillon : non visible par les ouvreurs'}">${y}${ROLE==='admin'&&!PUB[y]?'<span class="dr"></span>':''}</button>`).join('')}${ROLE==='admin'?'<button class="yr add" id="yAdd" title="Préparer une nouvelle année">+</button>':''}</div>`+G.map(([g,T])=>{const b=T.map(([k,l])=>`<button class="tab ${VIEW===k?'on':''}" data-v="${k}">${l}${k==='signalements'&&n?`<span class="badge">${n}</span>`:''}</button>`).join('');return g?`<div class="tg"><span class="tgl">${g}</span>${b}</div>`:b;}).join('');
   $('tabs').querySelectorAll('.tab').forEach(b=>b.onclick=()=>{VIEW=b.dataset.v;render();window.scrollTo(0,0);});
   $('tabs').querySelectorAll('[data-y]').forEach(b=>b.onclick=()=>{if(b.dataset.y!==CUR)setAnnee(b.dataset.y);});
   if($('yAdd'))$('yAdd').onclick=nouvelleAnnee;
