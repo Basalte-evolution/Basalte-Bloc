@@ -185,6 +185,12 @@ table.t tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .fo-t input{width:86px;padding:5px 7px;text-align:right}
 .seg.sm button{padding:4px 10px;font-size:12px}.seg button.on.non{background:var(--line);color:#fff}.seg button.on.toutes{background:var(--amb);color:#111}
 .fq-t td{vertical-align:top;white-space:normal}
+.sg3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.sg3 .big label{display:block;font-size:12.5px;color:var(--mut);font-weight:700;margin-bottom:6px}
+.sg3 .big input{font-size:26px;font-weight:800;padding:10px 12px;text-align:center}
+.calc{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.calc>div{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rs);padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.calc span{font-size:12px;color:var(--mut)}.calc b{font-size:17px}.calc small{font-size:11.5px;color:var(--mut)}
+.calc .ok{border-color:rgba(123,216,143,.5)}.calc .ok b{color:var(--grn)}.calc .wa b{color:var(--amb)}.calc .ko b{color:var(--red)}
+@media(max-width:600px){.sg3,.calc{grid-template-columns:1fr}.sg3{grid-template-columns:repeat(3,1fr);gap:8px}.sg3 .big input{font-size:20px}.sg3 .big label{font-size:11px;min-height:2.6em;display:flex;align-items:flex-end}}
 @media(max-width:600px){.fo .tw{overflow:visible}table.fo-t thead{display:none}table.fo-t,table.fo-t tbody{display:block}
 table.fo-t tr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
 table.fo-t td{display:block;border:none;padding:0;white-space:normal}table.fo-t td:first-child{grid-column:1/2;align-self:center}table.fo-t td:nth-child(2){grid-column:2/4}
@@ -334,7 +340,7 @@ const FIREBASE_CONFIG = {
 };
 */
 const DB_ROOT = 'bloc';
-const PIN_DEFAUT = '0613'; // code PIN des ouvreurs tant qu'il n'a pas été changé dans l'app (Règles → Accès des ouvreurs)
+const PIN_DEFAUT = '0613'; // code PIN des ouvreurs tant qu'il n'a pas été changé dans l'app (Paramètres → Accès des ouvreurs)
 /* ═══ RÈGLES DE SÉCURITÉ FIREBASE (Realtime Database → Règles) ═══
 {
   "rules": {
@@ -849,7 +855,7 @@ $('logoutBtn').onclick=async()=>{ try{ if(fb&&firebase.auth().currentUser)await 
 function nbNouveaux(){return Object.values(SIG).filter(s=>s.statut==='nouveau').length;}
 function renderTabs(){
   const T=ROLE==='admin'
-    ?[['planning','Planning'],['heures','Heures'],['bilan','Bilan'],['signalements','Signalements'],['conges','Congés'],['ouvreurs','Ouvreurs'],['regles','Règles'],['alertes','Alertes'],['versions','Versions'],['exports','Exports']]
+    ?[['planning','Planning'],['heures','Heures'],['bilan','Bilan'],['signalements','Signalements'],['conges','Congés'],['ouvreurs','Ouvreurs'],['regles','Sessions'],['alertes','Alertes'],['versions','Versions'],['exports','Exports'],['parametres','Paramètres']]
     :[['planning','Planning'],['mes','Mes sessions'],['signaler','Signaler']];
   const n=nbNouveaux();
   const Y=anneesVisibles();
@@ -861,7 +867,7 @@ function renderTabs(){
 function render(){
   if(!ROLE)return; renderTabs();
   if(!D){$('main').innerHTML='<div class="card" style="text-align:center;padding:30px"><h3>Aucun planning publié pour l\'instant</h3><p class="muted small">Le planning apparaîtra ici dès qu\'il sera publié.</p></div>';return;}
-  const V={planning:vPlanning,heures:vHeures,bilan:vBilan,signalements:vSignalements,conges:vConges,ouvreurs:vOuvreurs,regles:vRegles,alertes:vAlertes,versions:vVersions,exports:vExports,mes:vMes,signaler:vSignaler}[VIEW]||vPlanning;
+  const V={planning:vPlanning,heures:vHeures,bilan:vBilan,signalements:vSignalements,conges:vConges,ouvreurs:vOuvreurs,regles:vRegles,parametres:vParametres,alertes:vAlertes,versions:vVersions,exports:vExports,mes:vMes,signaler:vSignaler}[VIEW]||vPlanning;
   $('main').innerHTML='';V($('main'));
 }
 function chip(id,extra,cls){const o=(D&&ouvById(D,id))||ouvAll(id);if(!o)return `<span class="chip ghost">${extra||'—'}</span>`;return `<span class="chip ${FILTRE&&FILTRE!==id?'dim':''} ${cls||''}" style="background:${o.couleur}">${esc(o.nom)}${extra||''}</span>`;}
@@ -925,7 +931,7 @@ function traitOptions(sel){return Object.entries(TRAITS).map(([k,v])=>`<option v
 
 const PALETTE=['#FFD166','#F78C6B','#06D6A0','#EF8FD0','#B8E986','#9AD0FF','#FFB3C1','#C3B1E1'];
 function nouvelOuvreur(cb){
-  modal(`<h3>Ajouter un ouvreur</h3><p class="small muted">Il sera ajouté à la liste des ouvreurs. Tu pourras régler ses salles et ses limites dans « Règles ».</p>
+  modal(`<h3>Ajouter un ouvreur</h3><p class="small muted">Il sera ajouté à la liste des ouvreurs. Tu pourras régler ses salles et ses limites dans sa fiche (onglet Ouvreurs).</p>
   <div class="f-inline"><div class="field"><label>Prénom</label><input type="text" id="nN" placeholder="ex. Léa"></div>
   <div class="field"><label>Contrat (h/sem)</label><input type="number" id="nH" value="0" step="0.5"></div>
   <div class="field"><label>Max sessions / semaine</label><input type="number" id="nM" value="2"></div>
@@ -1136,7 +1142,7 @@ function vOuvreurs(el){
     <div class="kv"><div><b>${o.maxSem}</b><span>max sessions / sem.</span></div><div><b>${ses.length}</b><span>sessions planifiées</span></div><div><b>${fait}</b><span>déjà faites</span></div></div>
     <table class="st">${D.sites.map(s=>`<tr><td>${s}</td><td>${lim(o.sites[s])}${rots.includes(s)?' <span class="small muted">· en rotation</span>':''}</td></tr>`).join('')}</table></div>`;}).join('');
   el.innerHTML=`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Ouvreurs</h2><span class="spacer"></span><button class="btn pri" id="oNew">+ Ajouter un ouvreur</button></div>
-  <p class="small muted" style="margin-top:0">Les règles de chaque ouvreur : contrat (heures par semaine et par mois), nombre maximum de sessions par semaine, salles autorisées et fréquences. Les rotations mensuelles se règlent dans l'onglet Règles.</p>
+  <p class="small muted" style="margin-top:0">Les règles de chaque ouvreur : contrat (heures par semaine et par mois), nombre maximum de sessions par semaine, salles autorisées et fréquences. Les rotations mensuelles se règlent dans l'onglet Paramètres.</p>
   <div class="og">${cards||'<p class="muted">Aucun ouvreur.</p>'}</div>`;
   $('oNew').onclick=()=>ouvreurDialog(null);
   el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>ouvreurDialog(b.dataset.ed));
@@ -1181,65 +1187,72 @@ function ouvreurDialog(id){
 }
 
 /* ═══════════════ VUE RÈGLES ═══════════════ */
-function vRegles(el){
+function vRegles(el){ // onglet Sessions
+  const W=clone(D.jours);const sem=D.params.semaines||52;
+  const g0=W[0]||{nb:2,duree:8};
+  const st={n:W.length,duree:g0.duree,nb:g0.nb};
+  const DEF=[[1,'BE2'],[3,'BE3'],[5,'BE1'],[2,'BE1'],[4,'BE2'],[6,'BE3'],[0,'BE1']];
+  const draw=()=>{
+    while(W.length<st.n){const d=DEF.find(([wd,s])=>!W.some(j=>j.wd===wd&&j.site===s))||[1,D.sites[0]];W.push({wd:d[0],site:D.sites.includes(d[1])?d[1]:D.sites[0],nb:st.nb,duree:st.duree});}
+    W.length=st.n;W.forEach(j=>{j.nb=st.nb;j.duree=st.duree;});
+    const bes=st.n*st.nb*st.duree,con=D.ouvreurs.reduce((a,o)=>a+(+o.hSem||0),0),ec=con-bes;
+    const hm=h=>hfmt(h*sem/12);
+    el.innerHTML=`<h2>Sessions d'ouverture</h2>
+    <div class="card"><div class="sg3">
+      <div class="big"><label>Sessions par semaine</label><input type="number" id="qN" min="0" max="14" value="${st.n}"></div>
+      <div class="big"><label>Heures par session</label><input type="number" id="qD" min="0" step="0.5" value="${st.duree}"></div>
+      <div class="big"><label>Ouvreurs par session</label><input type="number" id="qO" min="1" max="6" value="${st.nb}"></div></div>
+    <div class="calc">
+      <div><span>Besoin</span><b>${hfmt(bes)} / semaine</b><small>${hm(bes)} / mois annualisé</small></div>
+      <div><span>Contrats des ouvreurs</span><b>${hfmt(con)} / semaine</b><small>${hm(con)} / mois annualisé</small></div>
+      <div class="${Math.abs(ec)<0.01?'ok':ec>0?'wa':'ko'}"><span>${Math.abs(ec)<0.01?'Équilibre':ec>0?'Heures de contrat en trop':'Heures manquantes'}</span><b>${Math.abs(ec)<0.01?'✓ 0 h':hfmt(Math.abs(ec))+' / semaine'}</b><small>${Math.abs(ec)<0.01?'les contrats couvrent exactement le besoin':ec>0?hm(ec)+' / mois : deviennent des heures dues':hm(-ec)+' / mois : heures sup ou contrats à augmenter'}</small></div>
+    </div></div>
+    <div class="card"><h3>Jour et salle de chaque session</h3>
+    ${W.length?`<div class="tw"><table class="t"><thead><tr><th>#</th><th>Jour</th><th>Salle</th><th class="n">Heures</th></tr></thead><tbody>
+    ${W.map((j,i)=>`<tr><td class="muted">${i+1}</td><td><select data-jw="${i}" style="width:auto">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${j.wd===d?'selected':''}>${JOURS[d]}</option>`).join('')}</select></td>
+      <td><select data-js="${i}" style="width:auto">${D.sites.map(s=>`<option ${j.site===s?'selected':''}>${s}</option>`).join('')}</select></td><td class="n">${st.nb} × ${hfmt(st.duree)} = ${hfmt(st.nb*st.duree)}</td></tr>`).join('')}
+    </tbody></table></div>`:'<p class="muted">Aucune session.</p>'}
+    ${new Set(W.map(j=>j.wd+'|'+j.site)).size<W.length?'<div class="al err" style="margin-top:8px">Deux sessions ont le même jour et la même salle : change l\'une des deux.</div>':''}
+    </div>
+    <div class="row"><span class="spacer"></span><button class="btn" id="rgCancel">Annuler</button><button class="btn pri" id="rgSave">Enregistrer</button></div>`;
+    const rd=()=>{W.forEach((j,i)=>{const a=el.querySelector(`[data-jw="${i}"]`),b=el.querySelector(`[data-js="${i}"]`);if(a)j.wd=+a.value;if(b)j.site=b.value;});};
+    $('qN').onchange=()=>{rd();st.n=Math.max(0,Math.min(14,+$('qN').value||0));draw();};
+    $('qD').onchange=()=>{rd();st.duree=Math.max(0,+$('qD').value||0);draw();};
+    $('qO').onchange=()=>{rd();st.nb=Math.max(1,Math.min(6,+$('qO').value||1));draw();};
+    el.querySelectorAll('[data-jw],[data-js]').forEach(x=>x.onchange=()=>{rd();draw();});
+    $('rgCancel').onclick=()=>render();
+    $('rgSave').onclick=()=>{rd();
+      if(new Set(W.map(j=>j.wd+'|'+j.site)).size<W.length){toast('Deux sessions identiques (même jour, même salle)');return;}
+      if(JSON.stringify(W)===JSON.stringify(D.jours)){toast('Aucun changement');return;}
+      snapshot('Avant modification des sessions');D.jours=clone(W);construireSessions(D);save();render();
+      const vides=D.sessions.filter(s=>s.date>=todayStr()&&s.slots.some(x=>!x.ouv)).length;
+      if(vides)confirmDlg('Sessions enregistrées',`${vides} session(s) à venir ont des postes à pourvoir. Veux-tu générer / recalculer le planning ? Tu verras un aperçu avant de valider.`,()=>recalcDialog());
+      else toast('Sessions enregistrées');};
+  };
+  draw();
+}
+
+/* ═══════════════ VUE PARAMÈTRES ═══════════════ */
+function vParametres(el){
   const W=clone(D);
   const pinAct=D.params.pin||(D.params.pinHash?null:PIN_DEFAUT);
-  el.innerHTML=`<h2>Règles</h2>
+  el.innerHTML=`<h2>Paramètres</h2>
   <div class="card"><h3>Accès des ouvreurs</h3><p class="small muted" style="margin-top:0">Code PIN commun à tous les ouvreurs, valable pour toutes les années.</p>
     <div class="row" style="align-items:flex-end"><div><div class="small muted">PIN actuel</div><div style="font-size:24px;font-weight:800;letter-spacing:4px;color:var(--cyan)">${pinAct?esc(pinAct):'••••'}</div></div><span class="spacer"></span>
     <div class="field" style="max-width:170px"><label>Nouveau PIN</label><input type="text" id="pP" inputmode="numeric" maxlength="8" placeholder="ex. 2468"></div><button class="btn pri" id="pPgo">Changer le PIN</button></div></div>
-  <div class="card"><h3>Paramètres de l'année</h3><div class="f-inline">
-    <div class="field"><label>Année</label><input type="number" id="pA" value="${W.params.annee}" disabled></div>
+  <div class="card"><h3>Année</h3><div class="f-inline">
+    <div class="field"><label>Année</label><input type="number" value="${W.params.annee}" disabled></div>
     <div class="field"><label>Début</label><input type="date" id="pD" value="${W.params.debut}"></div>
     <div class="field"><label>Fin</label><input type="date" id="pF" value="${W.params.fin}"></div>
     <div class="field"><label>Semaines de contrat / an</label><input type="number" id="pS" value="${W.params.semaines}"></div>
-    <div class="field"><label>Heures non planifiées</label><select id="pR"><option value="egale" ${W.params.repartition==='egale'?'selected':''}>À parts égales</option><option value="prorata" ${W.params.repartition==='prorata'?'selected':''}>Au prorata</option></select></div>
     <div class="field"><label>Semaines de congés / ouvreur</label><input type="number" id="pC" value="${W.params.congesSem??5}"></div>
   </div></div>
   <div class="card"><h3>Salles</h3><div id="sl"></div>
     <div class="row" style="margin-top:6px"><input type="text" id="sNew" placeholder="Nouvelle salle (ex. BE4)" style="max-width:220px"><button class="btn sm" id="sAddS">+ Ajouter la salle</button></div></div>
-  <div class="card"><h3>Sessions d'ouverture</h3><p class="small muted" style="margin-top:0">Chaque ligne crée une session toutes les semaines : jour, salle, nombre d'ouvreurs et durée.</p>
-    <div class="tw"><table class="t"><thead><tr><th>Jour</th><th>Salle</th><th class="n">Ouvreurs</th><th class="n">Durée (h)</th><th class="n">Heures / semaine</th><th></th></tr></thead><tbody id="jl"></tbody></table></div>
-    <div class="row" style="margin-top:8px"><button class="btn sm" id="jAdd">+ Ajouter une session</button><span class="spacer"></span><span class="small muted" id="jTot"></span></div></div>
-  <div class="card"><h3>Fréquences par salle</h3>
-    <div class="fhelp"><div><b>Accès</b> — <span class="pill no">Interdit</span> ne va jamais dans la salle · <span class="pill ok">Autorisé</span> peut y aller, dans les limites indiquées · <span class="pill all">Toutes</span> prioritaire sur chaque session de la salle</div>
-    <div><b>Limites</b> — nombre de passages dans la salle. Laisse la case <b>vide</b> pour « pas de limite ». Exemple : max par mois = 1 → au plus une fois par mois.</div></div>
-    <div id="fl"></div></div>
   <div class="card"><h3>Rotations (tour de rôle mensuel)</h3><p class="small muted">Chaque mois, une seule personne de la liste va sur la salle (une fois). Les autres membres n'y vont pas ce mois-là.</p><div id="rl"></div><button class="btn sm" id="rAdd">+ Ajouter une rotation</button></div>
-  <div class="row"><span class="spacer"></span><button class="btn" id="rgCancel">Annuler les changements</button><button class="btn pri" id="rgSave">Enregistrer les règles</button></div>`;
-  const sel=(attr,opts,v)=>`<select ${attr} style="width:auto">${opts.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
+  <div class="row"><span class="spacer"></span><button class="btn" id="rgCancel">Annuler</button><button class="btn pri" id="rgSave">Enregistrer</button></div>`;
   const drawS=()=>{$('sl').innerHTML=W.sites.map(s=>`<span class="sitechip">${esc(s)}<button data-sx="${esc(s)}" title="Supprimer la salle">✕</button></span>`).join('')||'<p class="small muted">Aucune salle.</p>';
-    $('sl').querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>{readAll();const s=b.dataset.sx;confirmDlg('Supprimer la salle '+esc(s),'Les sessions d\'ouverture de cette salle et ses rotations seront supprimées à l\'enregistrement des règles.',()=>{W.sites=W.sites.filter(x=>x!==s);W.jours=W.jours.filter(j=>j.site!==s);W.rotations=W.rotations.filter(r=>r.site!==s);W.ouvreurs.forEach(o=>delete o.sites[s]);drawAll();});});};
-  const drawJ=()=>{const jo=[1,2,3,4,5,6,0].map(d=>[d,JOURS[d]]);const so=W.sites.map(s=>[s,s]);
-    $('jl').innerHTML=W.jours.map((j,i)=>`<tr><td>${sel(`data-jw="${i}"`,jo,j.wd)}</td><td>${sel(`data-js="${i}"`,so,j.site)}</td><td class="n"><input type="number" min="1" data-jn="${i}" value="${j.nb}" style="width:64px"></td><td class="n"><input type="number" step="0.5" min="0" data-jd="${i}" value="${j.duree}" style="width:70px"></td><td class="n">${hfmt(j.nb*j.duree)}</td><td><button class="btn sm dan" data-jx="${i}">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Aucune session.</td></tr>';
-    const bes=W.jours.reduce((a,j)=>a+j.nb*j.duree,0),con=W.ouvreurs.reduce((a,o)=>a+(+o.hSem||0),0);
-    $('jTot').innerHTML=`Besoin : <b style="color:#fff">${hfmt(bes)}</b> / semaine · Contrats : <b style="color:#fff">${hfmt(con)}</b> / semaine${con?` · <span class="${con>=bes?'pos':'neg'}">${Math.round(bes/con*100)} % des contrats utilisés</span>`:''}`;
-    $('jl').querySelectorAll('input,select').forEach(x=>x.onchange=()=>{readJ();drawJ();});
-    $('jl').querySelectorAll('[data-jx]').forEach(b=>b.onclick=()=>{readJ();W.jours.splice(+b.dataset.jx,1);drawJ();});};
-  const readJ=()=>{W.jours.forEach((j,i)=>{const g=a=>el.querySelector(`[${a}="${i}"]`);if(!g('data-jw'))return;j.wd=+g('data-jw').value;j.site=g('data-js').value;j.nb=Math.max(1,+g('data-jn').value||1);j.duree=+g('data-jd').value||0;});};
-  const accesDe=x=>!x||!x.ok?'non':x.fixe?'toutes':'oui';
-  const resume=(o,s,x)=>{const a=accesDe(x);if(a==='non')return 'Ne va jamais en '+s;if(a==='toutes')return 'Sur toutes les sessions de '+s;
-    const v=y=>y===''||y==null?null:+y;const mi=+x.min||0,ma=v(x.max),w=v(x.wmax);const P=[];
-    if(ma!=null&&mi===ma)P.push(`exactement ${mi} fois par mois`);else{if(mi)P.push(`au moins ${mi} fois par mois`);if(ma!=null)P.push(`au plus ${ma} fois par mois`);}
-    if(w!=null)P.push(`au plus ${w} fois par semaine`);
-    const rot=W.rotations.find(r=>r.site===s&&r.ordre.includes(o.id));
-    return (P.length?P.join(', '):'Sans limite')+(rot?` · <span style="color:var(--cyan)">en rotation : 1 mois sur ${rot.ordre.length}</span>`:'');};
-  const drawF=()=>{
-    $('fl').innerHTML=W.ouvreurs.map((o,i)=>`<div class="fo" style="--c:${o.couleur}">
-      <div class="fo-h">${chip(o.id)}<span class="small muted">${o.hSem?hfmt(o.hSem)+' / semaine':'renfort'}</span><span class="spacer"></span>
-        <label class="small" style="display:flex;align-items:center;gap:8px">Sessions maximum par semaine <input type="number" min="0" data-fms="${i}" value="${o.maxSem}" style="width:64px"></label></div>
-      <div class="tw"><table class="t fo-t"><thead><tr><th>Salle</th><th>Accès</th><th class="n">Min. par mois</th><th class="n">Max. par mois</th><th class="n">Max. par semaine</th><th>Résumé</th></tr></thead><tbody>
-      ${W.sites.map(s=>{const x=o.sites[s]||{ok:false};const a=accesDe(x);const v=y=>y===''||y==null?'':y;const lim=a==='oui';
-        return `<tr><td><b>${esc(s)}</b></td><td><div class="seg sm">${[['non','Interdit'],['oui','Autorisé'],['toutes','Toutes']].map(([k,l])=>`<button type="button" class="${a===k?'on '+k:''}" data-fa="${i}|${s}|${k}">${l}</button>`).join('')}</div></td>
-        ${lim?`<td class="n" data-l="Min. / mois"><input type="number" min="0" data-fmin="${i}|${s}" value="${x.min||''}" placeholder="0"></td><td class="n" data-l="Max. / mois"><input type="number" min="0" data-fmax="${i}|${s}" value="${v(x.max)}" placeholder="illimité"></td><td class="n" data-l="Max. / semaine"><input type="number" min="0" data-fw="${i}|${s}" value="${v(x.wmax)}" placeholder="illimité"></td>`
-          :`<td class="n dim nolim">—</td><td class="n dim nolim">—</td><td class="n dim nolim">—</td>`}
-        <td class="small ${a==='non'?'dim':''}">${resume(o,s,x)}</td></tr>`;}).join('')}
-      </tbody></table></div></div>`).join('')||`<p class="muted">Aucun ouvreur : ajoute-les dans l'onglet Ouvreurs.</p>`;
-    $('fl').querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{readF();const [i,s,k]=b.dataset.fa.split('|');const o=W.ouvreurs[+i];const x=o.sites[s]||(o.sites[s]={min:0,max:'',wmax:''});x.ok=k!=='non';x.fixe=k==='toutes';drawF();});
-    $('fl').querySelectorAll('input').forEach(x=>x.onchange=()=>{readF();drawF();});};
-  const readF=()=>{W.ouvreurs.forEach((o,i)=>{const m=el.querySelector(`[data-fms="${i}"]`);if(!m)return;o.maxSem=+m.value||0;
-    W.sites.forEach(s=>{const x=o.sites[s]||(o.sites[s]={ok:false,fixe:false,min:0,max:'',wmax:''});const q=a=>el.querySelector(`[${a}="${i}|${s}"]`);
-      if(q('data-fmin')){x.min=+q('data-fmin').value||0;x.max=q('data-fmax').value===''?'':+q('data-fmax').value;x.wmax=q('data-fw').value===''?'':+q('data-fw').value;}});});};
+    $('sl').querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>{readR();const s=b.dataset.sx;confirmDlg('Supprimer la salle '+esc(s),'Les sessions et rotations de cette salle seront supprimées à l\'enregistrement.',()=>{W.sites=W.sites.filter(x=>x!==s);W.jours=W.jours.filter(j=>j.site!==s);W.rotations=W.rotations.filter(r=>r.site!==s);W.ouvreurs.forEach(o=>delete o.sites[s]);drawS();drawR();});});};
   const drawR=()=>{$('rl').innerHTML=W.rotations.map((r,i)=>`<div class="ouv-card"><div class="row"><select data-rs="${i}" style="width:auto">${W.sites.map(s=>`<option ${r.site===s?'selected':''}>${s}</option>`).join('')}</select>
     <span class="small muted">Ordre (à partir de ${MOIS[+W.params.debut.slice(5,7)-1]}) :</span>${r.ordre.map((id,k)=>`<select data-ro="${i}|${k}" style="width:auto">${W.ouvreurs.map(o=>`<option value="${o.id}" ${o.id===id?'selected':''}>${esc(o.nom)}</option>`).join('')}</select>`).join('')}
     <button class="btn sm" data-rp="${i}">+</button><button class="btn sm" data-rm="${i}">−</button><span class="spacer"></span><button class="btn sm dan" data-rx="${i}">Supprimer</button></div></div>`).join('')||'<p class="small muted">Aucune rotation.</p>';
@@ -1247,30 +1260,24 @@ function vRegles(el){
     $('rl').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{readR();W.rotations[+b.dataset.rm].ordre.pop();drawR();});
     $('rl').querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{readR();W.rotations.splice(+b.dataset.rx,1);drawR();});};
   const readR=()=>{W.rotations.forEach((r,i)=>{const s=el.querySelector(`[data-rs="${i}"]`);if(!s)return;r.site=s.value;r.ordre=r.ordre.map((_,k)=>el.querySelector(`[data-ro="${i}|${k}"]`).value);});};
-  const readAll=()=>{readJ();readF();readR();};
-  const drawAll=()=>{drawS();drawJ();drawF();drawR();};
-  drawAll();
-  $('sAddS').onclick=()=>{readAll();const n=$('sNew').value.trim().toUpperCase();if(!n){toast('Indique le nom de la salle');return;}if(W.sites.includes(n)){toast('Cette salle existe déjà');return;}
-    W.sites.push(n);W.ouvreurs.forEach(o=>o.sites[n]={ok:true,min:0,max:'',wmax:'',fixe:false});$('sNew').value='';drawAll();};
-  $('jAdd').onclick=()=>{readJ();W.jours.push({wd:1,site:W.sites[0]||'BE1',nb:2,duree:8});drawJ();};
+  drawS();drawR();
+  $('sAddS').onclick=()=>{readR();const n=$('sNew').value.trim().toUpperCase();if(!n){toast('Indique le nom de la salle');return;}if(W.sites.includes(n)){toast('Cette salle existe déjà');return;}
+    W.sites.push(n);W.ouvreurs.forEach(o=>o.sites[n]={ok:true,min:0,max:'',wmax:'',fixe:false});$('sNew').value='';drawS();drawR();};
   $('rAdd').onclick=()=>{readR();W.rotations.push({site:W.sites[0],ordre:[],decalage:0});drawR();};
   $('pPgo').onclick=()=>{const np=$('pP').value.trim();if(!/^\d{4,8}$/.test(np)){toast('Le PIN doit contenir 4 à 8 chiffres');return;}
     confirmDlg('Changer le PIN',`Le nouveau PIN des ouvreurs sera <b>${np}</b>. Pense à le leur communiquer.`,async()=>{const h=await sha(np);
       Object.keys(ANS).forEach(y=>{const d=y===CUR?D:ANS[y];d.params.pinHash=h;d.params.pin=np;if(fbOK&&y!==CUR)fbdb.ref(DB_ROOT+'/annees/'+y+'/params').set(d.params);});
       if(fbOK)fbdb.ref(DB_ROOT+'/meta/pinHash').set(h);save();render();toast('PIN changé : '+np);});};
   $('rgCancel').onclick=()=>render();
-  $('rgSave').onclick=async()=>{readAll();
+  $('rgSave').onclick=()=>{readR();
     if(!W.sites.length){toast('Il faut au moins une salle');return;}
-    W.params.debut=$('pD').value;W.params.fin=$('pF').value;W.params.semaines=+$('pS').value||52;W.params.repartition=$('pR').value;W.params.congesSem=+$('pC').value;
-    const joursChg=JSON.stringify(W.jours)!==JSON.stringify(D.jours)||W.params.debut!==D.params.debut||W.params.fin!==D.params.fin||JSON.stringify(W.sites)!==JSON.stringify(D.sites);
-    snapshot('Avant modification des règles');D.params=W.params;D.jours=W.jours;D.sites=W.sites;D.ouvreurs=W.ouvreurs;D.rotations=W.rotations;
-    if(joursChg)construireSessions(D);
-    save();render();
-    const vides=D.sessions.filter(s=>s.date>=todayStr()&&s.slots.some(x=>!x.ouv)).length;
+    W.params.debut=$('pD').value;W.params.fin=$('pF').value;W.params.semaines=+$('pS').value||52;W.params.congesSem=+$('pC').value;
+    const chg=W.params.debut!==D.params.debut||W.params.fin!==D.params.fin||JSON.stringify(W.sites)!==JSON.stringify(D.sites)||JSON.stringify(W.jours)!==JSON.stringify(D.jours);
+    snapshot('Avant modification des paramètres');D.params=W.params;D.jours=W.jours;D.sites=W.sites;D.ouvreurs=W.ouvreurs;D.rotations=W.rotations;
+    if(chg)construireSessions(D);save();render();
     const n=verifier(D).filter(a=>a.niv==='err').length;
-    if(n||vides)confirmDlg('Règles enregistrées',`${vides?vides+' session(s) à venir ont des postes vides. ':''}${n?`Le planning compte ${n} alerte(s) avec les nouvelles règles. `:''}Veux-tu recalculer une partie de l'année ? Tu verras un aperçu avant de valider.`,()=>recalcDialog());
-    else toast('Règles enregistrées');
-  };
+    if(n)confirmDlg('Paramètres enregistrés',`Le planning compte ${n} alerte(s). Veux-tu recalculer une partie de l'année ? Tu verras un aperçu avant de valider.`,()=>recalcDialog());
+    else toast('Paramètres enregistrés');};
 }
 
 /* ═══════════════ VUE VERSIONS ═══════════════ */
