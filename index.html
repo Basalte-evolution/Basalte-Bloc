@@ -676,7 +676,7 @@ function seed(){
 function migrer(D){ // complète les données créées avec une version précédente
   (D.ouvreurs||[]).forEach(o=>{if(o.nomFamille===undefined)o.nomFamille='';o.sites=o.sites||{};(D.sites||['BE1','BE2','BE3']).forEach(si=>{const x=o.sites[si]||(o.sites[si]={ok:false,min:0,max:''});if(x.wmax===undefined)x.wmax='';if(x.fixe===undefined)x.fixe=false;if(x.max===undefined)x.max='';});});
   let seedMap=null;
-  D.sessions.forEach(s=>{if(s.init===undefined){if(!seedMap){seedMap={};seed().sessions.forEach(x=>seedMap[x.id]=x.init);}s.init=seedMap[s.id]||ouvsActifs(s);}});
+  if(!D.params.sansSeed&&D.params.annee===2027)D.sessions.forEach(s=>{if(s.init===undefined){if(!seedMap){seedMap={};seed().sessions.forEach(x=>seedMap[x.id]=x.init);}s.init=seedMap[s.id]||ouvsActifs(s);}});
   return D;
 }
 function construireSessions(D){ // crée les sessions d'après les jours configurés ; le passé n'est pas modifié
@@ -858,7 +858,9 @@ function vPlanning(el){
   const ban=ROLE==='admin'&&(multi||!PUB[CUR])?(PUB[CUR]
     ?`<div class="ybar pub"><span class="dot" style="background:var(--grn)"></span><span><b>Planning ${CUR} publié</b> : visible par les ouvreurs.</span><span class="spacer"></span><button class="btn sm" id="yPub">Retirer la publication</button></div>`
     :`<div class="ybar"><span class="dot cg"></span><span><b>Planning ${CUR} en préparation</b> : les ouvreurs ne le voient pas encore.</span><span class="spacer"></span><button class="btn sm pri" id="yPub">Publier pour les ouvreurs</button></div>`):'';
-  el.innerHTML=`${ban}<div class="toolbar">
+  const vide=ROLE==='admin'&&D.sessions.length&&D.sessions.every(s=>!s.slots.some(x=>x.ouv));
+  const banV=vide?`<div class="ybar" style="border-left-color:var(--cyan)"><span><b>Le planning ${D.params.annee} est vide.</b> Les ouvreurs, les règles et les congés sont prêts : lance la génération.</span><span class="spacer"></span><button class="btn pri" id="genBtn">Générer le planning</button></div>`:'';
+  el.innerHTML=`${ban}${banV}<div class="toolbar">
     <select id="fOuv"><option value="">Tous les ouvreurs</option>${D.ouvreurs.map(o=>`<option value="${o.id}" ${FILTRE===o.id?'selected':''}>${esc(o.nom)}</option>`).join('')}</select>
     <div class="legend">${D.ouvreurs.map(o=>chip(o.id)).join('')}<span class="small muted" style="align-self:center;margin-left:8px"><span class="dleg"><span class="dot mo"></span>modifiée</span><span class="dleg"><span class="dot cg"></span>en congé</span><span class="dleg"><span class="dot rp"></span>remplacement</span></span></div>
     <span class="spacer"></span>
@@ -868,6 +870,7 @@ function vPlanning(el){
   $('fOuv').onchange=e=>{FILTRE=e.target.value;render();};
   if($('yPub'))$('yPub').onclick=()=>{const p=!PUB[CUR];confirmDlg(p?'Publier le planning '+CUR:'Retirer la publication',p?'Les ouvreurs pourront consulter le planning '+CUR+' et signaler leurs absences ou échanges. Tu pourras toujours le modifier.':'Les ouvreurs ne verront plus le planning '+CUR+'.',()=>{PUB[CUR]=p;savePub();render();toast(p?'Planning '+CUR+' publié':'Publication retirée');});};
   $('goToday').onclick=()=>{const t=document.querySelector('.sess.today')||document.querySelector('[data-m="'+today.slice(0,7)+'"]');if(t)t.scrollIntoView({behavior:'smooth',block:'center'});};
+  if($('genBtn'))$('genBtn').onclick=()=>recalcDialog(D.params.debut,'Génération complète du planning à partir des règles.','neuf');
   if(ROLE==='admin'){$('goAl').onclick=()=>{VIEW='alertes';render();};$('recalcBtn').onclick=()=>recalcDialog();$('xchBtn').onclick=()=>echangeDialog();}
   const jours=[...D.jours].sort((a,b)=>((a.wd+6)%7)-((b.wd+6)%7));
   const byM={};D.sessions.forEach(s=>{(byM[mKey(s.date)]=byM[mKey(s.date)]||[]).push(s);});
@@ -958,7 +961,7 @@ function sessionDialog(id){
 }
 
 /* ═══════════════ RECALCUL ═══════════════ */
-function recalcDialog(depuisDef,raison){
+function recalcDialog(depuisDef,raison,modeDef){
   const today=todayStr();const def=depuisDef||(today>D.params.debut?today:D.params.debut);
   modal(`<h3>Recalculer le reste de l'année</h3><p class="muted small">Les sessions avant la date choisie, les sessions verrouillées 🔒, non faites et annulées sont conservées. Les heures déjà comptées et les congés sont pris en compte.${raison?'<br>'+esc(raison):''}</p>
     <div class="f-inline"><div class="field"><label>À partir du</label><input type="date" id="rcD" value="${def}" min="${D.params.debut}" max="${D.params.fin}"></div>
@@ -966,6 +969,7 @@ function recalcDialog(depuisDef,raison){
     <div class="field"><label>Heures non planifiées</label><select id="rcR"><option value="egale" ${D.params.repartition==='egale'?'selected':''}>Réparties à parts égales</option><option value="prorata" ${D.params.repartition==='prorata'?'selected':''}>Au prorata des contrats</option><option value="actuelle">Garder la répartition actuelle</option></select></div></div>
     <div class="foot"><button class="btn" data-x>Annuler</button><button class="btn pri" data-ok>Calculer l'aperçu</button></div>`,(m,close)=>{
     m.querySelector('[data-x]').onclick=close;
+    if(modeDef)m.querySelector('#rcM').value=modeDef;
     m.querySelector('[data-ok]').onclick=()=>{const d=m.querySelector('#rcD').value;const rp=m.querySelector('#rcR').value;if(rp!=='actuelle')D.params.repartition=rp;m.querySelector('[data-ok]').textContent='Calcul…';
       const mo=m.querySelector('#rcM').value;setTimeout(()=>{const r=mo==='trous'?combler(D,d):generer(D,d,{garder:mo==='reeq',repartition:rp});close();apercu(r,d);},30);};
   });
@@ -1400,6 +1404,7 @@ function vExports(el){
   <div class="card"><h3>Bilan des heures</h3><p class="small muted">Heures du contrat, faites, dues, sup payées, récup et autres, par ouvreur et par mois.</p><div class="row"><button class="btn pri" id="xB">Bilan PDF</button><button class="btn" id="xC">Bilan CSV</button></div></div>
   <div class="card"><h3>Fichier statistiques (Excel)</h3><p class="small muted">Planning, bilan avec formules, détail mensuel, heures en plus, congés et signalements — comme la feuille de calcul.</p><button class="btn pri" id="xX">Fichier .xlsx</button></div>
   <div class="card"><h3>Sauvegarde complète</h3><p class="small muted">Toutes les données de l'app : toutes les années (plannings, règles, congés), et les signalements.</p><div class="row"><button class="btn" id="xJ">Exporter JSON</button><label class="btn">Importer JSON<input type="file" id="xI" accept=".json" class="hidden"></label></div></div>
+  <div class="card"><h3>Vider le planning ${D.params.annee}</h3><p class="small muted">Retire tous les ouvreurs de toutes les sessions de ${D.params.annee} (et les binômes initiaux). Les ouvreurs, leurs contrats, les règles, les salles, les sessions configurées et les congés sont conservés. Le planning actuel est sauvegardé dans « Versions » avant.</p><button class="btn dan" id="xVide">Vider le planning</button></div>
   <div class="card"><h3>Nouvelle année</h3><p class="small muted">Ajoute un planning pour une autre année, sans toucher à ${CUR}. Il reste en brouillon jusqu'à ce que tu le publies. (Aussi avec le bouton « + » à côté des années.)</p><button class="btn" id="xN">Préparer ${Math.max(...Object.keys(ANS).map(Number))+1}</button></div>
   </div>`;
   $('xP').onclick=()=>printPlanning($('xO').value);$('xB').onclick=printBilan;$('xC').onclick=csvBilan;$('xX').onclick=xlsx;$('xJ').onclick=()=>{saveLocal();dl(new Blob([JSON.stringify({ANS,PUB,SIG},null,1)],{type:'application/json'}),`basalte_bloc_${todayStr()}.json`);};
@@ -1411,6 +1416,10 @@ function vExports(el){
       if(j.SIG){SIG=j.SIG;if(fbOK)fbdb.ref(DB_ROOT+'/signalements').set(SIG);}
       D=null;setAnnee(L[L.length-1],true);savePub();save();render();toast('Données importées');});}catch(x){toast('Fichier invalide');}};r.readAsText(f);};
   $('xN').onclick=nouvelleAnnee;
+  $('xVide').onclick=()=>confirmDlg('Vider le planning '+D.params.annee,'Toutes les sessions de '+D.params.annee+' seront vidées. Les ouvreurs, règles et congés sont conservés. Tu pourras revenir en arrière dans « Versions ».',()=>{
+    snapshot('Avant vidage du planning');D.params.sansSeed=true;
+    D.sessions.forEach(s=>{s.slots=Array.from({length:s.nb},()=>({ouv:null,trait:'',note:''}));s.init=[];s.statut='auto';s.lock=false;s.extra=false;s.note='';});
+    save();VIEW='planning';render();toast('Planning vidé');});
 }
 function nouvelleAnnee(){
   const Ys=Object.keys(ANS).sort();const def=Math.max(...Ys.map(Number))+1;
@@ -1431,7 +1440,7 @@ function nouvelleAnnee(){
       setTimeout(()=>{
         let N=clone(src);const debut=y+'-01-01',fin=y+'-12-31';
         const mois=(+y-+src.params.debut.slice(0,4))*12+(1-+src.params.debut.slice(5,7));
-        N.params={...N.params,annee:+y,debut,fin};
+        N.params={...N.params,annee:+y,debut,fin,sansSeed:true};
         N.ouvreurs=N.ouvreurs.filter(o=>!o.fin||o.fin>=debut);
         const ids=new Set(N.ouvreurs.map(o=>o.id));
         N.rotations=N.rotations.map(r=>({...r,ordre:r.ordre.filter(i=>ids.has(i)),decalage:rot?(r.decalage||0)+mois:0}));
