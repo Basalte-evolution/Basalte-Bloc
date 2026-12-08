@@ -884,7 +884,7 @@ function initLogin(){
       $('admPass').value='';ROLE='admin';startApp();return;}
     try{await firebase.auth().signInWithEmailAndPassword(em,pw);}catch(e){$('loginErr').textContent='Email ou mot de passe incorrect.';}
   };
-  try{const m=localStorage.getItem(LS+'_me');if(m){sel.value=m;$('ouvCard').classList.remove('coll');}}catch(e){}
+  try{const m=localStorage.getItem(LS+'_me');if(m)sel.value=m;}catch(e){}
   const tog=()=>$('ouvCard').classList.toggle('coll');$('ouvTog').onclick=tog;$('ouvTog').onkeydown=e=>{if(e.key==='Enter')tog();};
   $('admPass').onkeydown=e=>{if(e.key==='Enter')$('admBtn').click();};$('pinIn').onkeydown=e=>{if(e.key==='Enter')$('pinBtn').click();};
 }
