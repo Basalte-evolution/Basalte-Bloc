@@ -767,6 +767,8 @@ function construireSessions(D){ // crée les sessions d'après les jours configu
   out.sort((a,b)=>a.date.localeCompare(b.date)||a.site.localeCompare(b.site));
   D.sessions=out;
 }
+/* Ordre d'affichage stable : chaque ouvreur garde sa place (ordre de la liste des ouvreurs) */
+function slotsTries(s){const rk=id=>{const i=D.ouvreurs.findIndex(o=>o.id===id);return id?(i<0?900:i):999;};return [...s.slots].sort((a,b)=>rk(a.ouv)-rk(b.ouv));}
 /* Binôme initial & modifications */
 function ouvsActifs(s){return s.slots.filter(x=>x.ouv&&!x.absent).map(x=>x.ouv);}
 function fixerInit(N){N.sessions.forEach(s=>{if(!s.init||!s.init.length){const o=ouvsActifs(s);if(o.length)s.init=o.slice();}});}
@@ -964,7 +966,7 @@ function vPlanning(el){
         if(!s){h+='<td></td>';return;}
         const cls=['sess'];if(s.date<today)cls.push('past');if(s.date===today)cls.push('today');if(s.statut==='nonfaite')cls.push('nonfaite');if(s.statut==='annulee')cls.push('annulee');if(errS.has(s.id))cls.push('alert');
         const flags=[];if(s.lock)flags.push('🔒');if(s.statut==='faite'||(s.statut==='auto'&&s.date<=today))flags.push('<span style="color:var(--grn)">✓</span>');if(s.statut==='nonfaite')flags.push('<span style="color:var(--red)">✗</span>');if(s.statut==='annulee')flags.push('⊘');if(s.note)flags.push('📝');
-        const chips=s.slots.map(sl=>{let ex='';const cg=sl.ouv&&!sl.absent&&enConge(D,sl.ouv,s.date);if(sl.remplace)ex+='<span class="dot rp" title="Remplacement"></span>';if(cg)ex+='<span class="dot cg" title="En congé"></span>';if(sl.trait&&TRAITS[sl.trait].court)ex+=` <span class="ic">${TRAITS[sl.trait].court}</span>`;if(sl.absent)return `<span class="chip ghost">${esc((ouvById(D,sl.ouv)||{}).nom||'')} absent</span>`;return chip(sl.ouv,ex);}).join('');
+        const chips=slotsTries(s).map(sl=>{let ex='';const cg=sl.ouv&&!sl.absent&&enConge(D,sl.ouv,s.date);if(sl.remplace)ex+='<span class="dot rp" title="Remplacement"></span>';if(cg)ex+='<span class="dot cg" title="En congé"></span>';if(sl.trait&&TRAITS[sl.trait].court)ex+=` <span class="ic">${TRAITS[sl.trait].court}</span>`;if(sl.absent)return `<span class="chip ghost">${esc((ouvById(D,sl.ouv)||{}).nom||'')} absent</span>`;return chip(sl.ouv,ex);}).join('');
         const mod=estModifiee(s);
         h+=`<td><div class="${cls.join(' ')}" data-s="${s.id}" ${mod?`title="Binôme initial : ${esc((s.init||[]).map(i=>(ouvById(D,i)||{}).nom).join(' + '))}"`:''}><span class="d"><span class="jd">${JOURS_C[wd(s.date)]}</span>${frDs(s.date)}${mod?'<span class="dot mo" title="Session modifiée"></span>':''}</span><div class="chips">${chips}</div><div class="flags">${flags.join('')}</div></div></td>`;
       });
@@ -1619,7 +1621,7 @@ function printPlanning(filtre){
   Object.keys(byM).sort().forEach((mk,i)=>{const weeks={};byM[mk].forEach(s=>{const m=monday(s.date);(weeks[m]=weeks[m]||{})[s.date+'|'+s.site]=s;});
     h+=`<div class="p-month"><h2>${MOIS[+mk.slice(5)-1]} ${mk.slice(0,4)}</h2><table class="p-t"><tr><th>Semaine</th>${jours.map(j=>`<th>${JOURS[j.wd]} – ${j.site}</th>`).join('')}</tr>`;
     Object.keys(weeks).sort().forEach(m=>{const cg=D.conges.filter(c=>c.du<=addD(m,6)&&c.au>=m).map(c=>(ouvById(D,c.ouv)||{}).nom).filter(Boolean);
-      h+=`<tr><td class="wk"><b>S${isoWeek(addD(m,3)).w}</b><br>${frDs(m)} – ${frDs(addD(m,6))}${cg.length?'<br>Congé : '+esc(cg.join(', ')):''}</td>`+jours.map(j=>{const s=weeks[m][addD(m,(j.wd+6)%7)+'|'+j.site];if(!s)return '<td></td>';if(s.statut==='annulee')return '<td>Annulée</td>';return `<td>${s.slots.filter(x=>!x.absent).map(x=>pc(x.ouv,x.remplace?' ⇄':'')).join('')}${s.statut==='nonfaite'?'<br><i>non faite</i>':''}</td>`;}).join('')+'</tr>';});
+      h+=`<tr><td class="wk"><b>S${isoWeek(addD(m,3)).w}</b><br>${frDs(m)} – ${frDs(addD(m,6))}${cg.length?'<br>Congé : '+esc(cg.join(', ')):''}</td>`+jours.map(j=>{const s=weeks[m][addD(m,(j.wd+6)%7)+'|'+j.site];if(!s)return '<td></td>';if(s.statut==='annulee')return '<td>Annulée</td>';return `<td>${slotsTries(s).filter(x=>!x.absent).map(x=>pc(x.ouv,x.remplace?' ⇄':'')).join('')}${s.statut==='nonfaite'?'<br><i>non faite</i>':''}</td>`;}).join('')+'</tr>';});
     h+='</table></div>';if(i%2===1)h+='<div class="p-break"></div>';});
   $('print').innerHTML=h;setTimeout(()=>window.print(),300);
 }
