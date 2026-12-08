@@ -176,6 +176,17 @@ table.t tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .ouv-card input[type=color]{width:34px;height:30px;padding:0;border:none;background:none}
 .sites-g{display:grid;grid-template-columns:60px 70px minmax(70px,140px) minmax(70px,140px);gap:6px;align-items:center;font-size:12.5px}
 .sites-g input{padding:6px}
+.sg6{display:grid;grid-template-columns:56px repeat(5,minmax(62px,1fr));gap:6px;align-items:center;font-size:12.5px}
+.sg6 input[type=number]{padding:6px}.sg6 .hd{font-size:11px;color:var(--mut);line-height:1.2}
+.fq-t td{vertical-align:top;white-space:normal}.fq-t select{padding:5px 6px;font-size:12.5px}
+.fq{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:11.5px;color:var(--mut);flex-wrap:wrap}
+.fq input{width:46px;padding:4px 5px;font-size:12px}.fq.off{opacity:.35;pointer-events:none}
+.ht td{white-space:nowrap}.ht td.c{text-align:center}.ht .hv{font-weight:700}.ht .ec{display:block;font-size:11px}
+.ht tr.cur td{background:var(--cyan-bg)}.ht tr.fut td{opacity:.75}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px}
+.seg button{background:none;border:none;color:var(--mut);font-weight:700;padding:5px 12px;border-radius:999px;cursor:pointer;font-size:13px}.seg button.on{background:var(--cyan);color:#111}
+.sitechip{display:inline-flex;align-items:center;gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;font-weight:700;margin:0 6px 6px 0}
+.sitechip button{background:none;border:none;color:var(--mut);cursor:pointer;font-size:14px;padding:0 4px}
 .og{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px}
 .oc{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;border-top:4px solid var(--c)}
 .oc .h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
@@ -387,6 +398,8 @@ function contratHeures(D,o){
   const total=daysBetween(D.params.debut,D.params.fin)+1;
   return o.hSem*D.params.semaines*(daysBetween(a,b)+1)/total;
 }
+function hMois(D,o){return (o.hSem||0)*(D.params.semaines||52)/12;}
+function nomComplet(o){return o?(o.nom+(o.nomFamille?' '+o.nomFamille:'')):'';}
 /* Rotation : qui est désigné pour un site un mois donné */
 function rotationPour(D,site,mk){
   const r=D.rotations.find(r=>r.site===site&&r.ordre.length);
@@ -398,11 +411,11 @@ function rotationPour(D,site,mk){
 /* Limites mensuelles effectives d'un ouvreur sur un site (avec rotation) */
 function limites(D,o,site,mk){
   const s=o.sites[site]||{ok:false};
-  if(!s.ok)return {ok:false,min:0,max:0};
-  let min=+s.min||0,max=(s.max===''||s.max==null)?Infinity:+s.max;
+  if(!s.ok)return {ok:false,min:0,max:0,wmax:0,fixe:false};
+  let min=+s.min||0,max=(s.max===''||s.max==null)?Infinity:+s.max;const wmax=(s.wmax===''||s.wmax==null)?Infinity:+s.wmax;
   const rot=rotationPour(D,site,mk);
   if(rot&&rot.membres.includes(o.id)){ if(rot.designe===o.id){min=Math.max(min,1);max=Math.max(1,Math.min(max,1));} else {min=0;max=0;} }
-  return {ok:true,min,max};
+  return {ok:true,min,max,wmax,fixe:!!s.fixe};
 }
 
 /* ═══════════════ BILAN ═══════════════ */
@@ -429,7 +442,7 @@ function bilan(D,today){
 /* ═══════════════ VÉRIFICATION DES RÈGLES ═══════════════ */
 function verifier(D){
   const A=[];const byS={};
-  const wk={},ms={};
+  const wk={},ms={},wsx={};
   D.sessions.forEach(s=>{
     if(s.statut==='annulee')return;
     const ouvs=s.slots.filter(x=>x.ouv&&!x.absent).map(x=>x.ouv);
@@ -443,9 +456,12 @@ function verifier(D){
       if(!L.ok)A.push({niv:'err',s:s.id,t:`${frD(s.date)} : ${o.nom} n'est pas autorisé(e) en ${s.site}`});
       const k=id+'|'+wkKey(s.date);wk[k]=(wk[k]||[]);wk[k].push(s);
       const k2=id+'|'+s.site+'|'+mKey(s.date);ms[k2]=(ms[k2]||0)+1;
+      const k3=id+'|'+s.site+'|'+wkKey(s.date);(wsx[k3]=wsx[k3]||[]).push(s);
     });
+    D.ouvreurs.forEach(o=>{const x=o.sites[s.site];if(x&&x.ok&&x.fixe&&!ouvs.includes(o.id)&&actif(o,s.date)&&!enConge(D,o.id,s.date))A.push({niv:'wrn',s:s.id,t:`${frD(s.date)} ${s.site} : ${o.nom} devrait être sur toutes les sessions de ${s.site}`});});
   });
   Object.entries(wk).forEach(([k,ss])=>{const [id]=k.split('|');const o=ouvById(D,id);if(o&&ss.length>o.maxSem)A.push({niv:'err',s:ss[0].id,t:`Semaine du ${frDs(monday(ss[0].date))} : ${o.nom} fait ${ss.length} sessions (max ${o.maxSem})`});});
+  Object.entries(wsx).forEach(([k,ss])=>{const [id,site]=k.split('|');const o=ouvById(D,id);if(!o)return;const L=limites(D,o,site,mKey(ss[0].date));if(L.ok&&ss.length>L.wmax)A.push({niv:'err',s:ss[0].id,t:`Semaine du ${frDs(monday(ss[0].date))} : ${o.nom} va ${ss.length} fois en ${site} (max ${L.wmax} par semaine)`});});
   // limites mensuelles par site
   const moisSet=[...new Set(D.sessions.map(s=>mKey(s.date)))];
   D.ouvreurs.forEach(o=>D.sites.forEach(site=>moisSet.forEach(mk=>{
@@ -474,9 +490,9 @@ function generer(D,depuis,opts){
   const ouvs=D.ouvreurs.filter(o=>o.hSem>0||true);
   // heures déjà comptées (sessions fixées)
   const base={};ouvs.forEach(o=>base[o.id]={h:0});
-  const fixWk={},fixMs={},fixPair={};
+  const fixWk={},fixMs={},fixPair={},fixWs={};
   fixes.forEach(s=>{if(!slotCounts(s))return;s.slots.forEach(sl=>{if(!sl.ouv||sl.absent||!base[sl.ouv])return;if(!sl.trait||sl.trait==='dues')base[sl.ouv].h+=s.duree;
-    const k=sl.ouv+'|'+wkKey(s.date);fixWk[k]=(fixWk[k]||0)+1;const k2=sl.ouv+'|'+s.site+'|'+mKey(s.date);fixMs[k2]=(fixMs[k2]||0)+1;});});
+    const k=sl.ouv+'|'+wkKey(s.date);fixWk[k]=(fixWk[k]||0)+1;const k2=sl.ouv+'|'+s.site+'|'+mKey(s.date);fixMs[k2]=(fixMs[k2]||0)+1;const k3=sl.ouv+'|'+s.site+'|'+wkKey(s.date);fixWs[k3]=(fixWs[k3]||0)+1;});});
   // besoin & capacités
   const besoin=libres.reduce((a,s)=>a+s.nb*s.duree,0);
   const cap={};ouvs.forEach(o=>cap[o.id]=Math.max(0,contratHeures(D,o)-base[o.id].h));
@@ -504,7 +520,7 @@ function generer(D,depuis,opts){
   fixes.forEach(s=>{const o=s.slots.filter(x=>x.ouv&&!x.absent).map(x=>x.ouv).sort();for(let a=0;a<o.length;a++)for(let b=a+1;b<o.length;b++){const k=o[a]+'+'+o[b];fixPairs[k]=(fixPairs[k]||0)+1;}});
 
   function unEssai(bruit){
-    const asgH={},asg={},wkc=Object.assign({},fixWk),msc=Object.assign({},fixMs),pairs=Object.assign({},fixPairs),opp=Object.assign({},oppRest);
+    const asgH={},asg={},wsc=Object.assign({},fixWs),wkc=Object.assign({},fixWk),msc=Object.assign({},fixMs),pairs=Object.assign({},fixPairs),opp=Object.assign({},oppRest);
     const seen={};ouvs.forEach(o=>{asg[o.id]=0;asgH[o.id]=0;seen[o.id]=0;});
     const lastPairDay={};let vides=0;const res=[];
     libres.forEach((s,i)=>{
@@ -519,8 +535,10 @@ function generer(D,depuis,opts){
           if((wkc[id+'|'+wk]||0)>=o.maxSem)return;
           const L=limites(D,o,s.site,mk);const used=msc[id+'|'+s.site+'|'+mk]||0;
           if(used>=L.max)return;
+          if((wsc[id+'|'+s.site+'|'+wk]||0)>=L.wmax)return;
           const attendu=cible[id]*(dispoCount[id]?seen[id]/dispoCount[id]:0);
           let sc=((attendu-asgH[id])/s.duree)*10;
+          if(L.fixe)sc+=300;
           if(asgH[id]+s.duree>cible[id]+s.duree*0.5)sc-=40;
           const reste=(opp[id+'|'+s.site+'|'+mk]||0);
           if(used<L.min){sc+=reste<=1?500:(reste<=2?60:15);}
@@ -532,7 +550,7 @@ function generer(D,depuis,opts){
         if(best){choisis.push(best);}else vides++;
       }
       dispo[i].forEach(id=>{const k=id+'|'+s.site+'|'+mk;opp[k]--;});
-      choisis.forEach(id=>{asg[id]++;asgH[id]+=s.duree;wkc[id+'|'+wk]=(wkc[id+'|'+wk]||0)+1;const k=id+'|'+s.site+'|'+mk;msc[k]=(msc[k]||0)+1;});
+      choisis.forEach(id=>{const k3=id+'|'+s.site+'|'+wk;wsc[k3]=(wsc[k3]||0)+1;asg[id]++;asgH[id]+=s.duree;wkc[id+'|'+wk]=(wkc[id+'|'+wk]||0)+1;const k=id+'|'+s.site+'|'+mk;msc[k]=(msc[k]||0)+1;});
       const so=[...choisis].sort();for(let a=0;a<so.length;a++)for(let b=a+1;b<so.length;b++){const pk=so[a]+'+'+so[b];pairs[pk]=(pairs[pk]||0)+1;lastPairDay[pk+'|'+s.site]=s.date;}
       res.push(choisis);
     });
@@ -560,10 +578,10 @@ function peut(N,s,id,ignore){
   const o=ouvById(N,id);if(!o||!actif(o,s.date)||enConge(N,id,s.date))return false;
   if(s.slots.some(x=>x.ouv===id&&!x.absent))return false;
   const L=limites(N,o,s.site,mKey(s.date));if(!L.ok)return false;
-  let w=0,m=0,j=0;const wk=wkKey(s.date),mk=mKey(s.date);
+  let w=0,m=0,j=0,ws=0;const wk=wkKey(s.date),mk=mKey(s.date);
   N.sessions.forEach(x=>{if(x.id===s.id||x.id===ignore||!slotCounts(x))return;if(!x.slots.some(y=>y.ouv===id&&!y.absent))return;
-    if(wkKey(x.date)===wk)w++;if(x.site===s.site&&mKey(x.date)===mk)m++;if(x.date===s.date)j++;});
-  return w<o.maxSem&&m<L.max&&j===0;
+    if(wkKey(x.date)===wk)w++;if(x.site===s.site&&mKey(x.date)===mk)m++;if(x.site===s.site&&wkKey(x.date)===wk)ws++;if(x.date===s.date)j++;});
+  return w<o.maxSem&&m<L.max&&ws<L.wmax&&j===0;
 }
 /* Réparation : remplit les postes vides en déplaçant quelqu'un d'une autre session libre */
 function reparer(N,libSet){
@@ -620,6 +638,8 @@ function proposer(D,sessId,exclu){
     else if(L.ok&&used>=L.max)pb.push(`déjà ${used}× en ${s.site} ce mois (max ${L.max})`);
     const nw=D.sessions.filter(x=>x.id!==s.id&&wkKey(x.date)===wkKey(s.date)&&slotCounts(x)&&x.slots.some(y=>y.ouv===o.id&&!y.absent)).length;
     if(nw>=o.maxSem)pb.push(`déjà ${nw} session(s) cette semaine`);
+    const nws=D.sessions.filter(x=>x.id!==s.id&&x.site===s.site&&wkKey(x.date)===wkKey(s.date)&&slotCounts(x)&&x.slots.some(y=>y.ouv===o.id&&!y.absent)).length;
+    if(L.ok&&nws>=L.wmax)pb.push(`déjà ${nws}× en ${s.site} cette semaine (max ${L.wmax})`);
     const memeJour=D.sessions.some(x=>x.id!==s.id&&x.date===s.date&&x.slots.some(y=>y.ouv===o.id&&!y.absent));
     if(memeJour)pb.push('déjà en session ce jour-là');
     const dues=B[o.id].dues;
@@ -653,15 +673,27 @@ function seed(){
     init:[nameToId[r[4]],nameToId[r[5]]],slots:[{ouv:nameToId[r[4]],trait:'',note:''},{ouv:nameToId[r[5]],trait:'',note:''}]});});
   return D;
 }
-function migrer(D){ // ajoute le binôme initial aux données créées avant cette version
+function migrer(D){ // complète les données créées avec une version précédente
+  (D.ouvreurs||[]).forEach(o=>{if(o.nomFamille===undefined)o.nomFamille='';o.sites=o.sites||{};(D.sites||['BE1','BE2','BE3']).forEach(si=>{const x=o.sites[si]||(o.sites[si]={ok:false,min:0,max:''});if(x.wmax===undefined)x.wmax='';if(x.fixe===undefined)x.fixe=false;if(x.max===undefined)x.max='';});});
   let seedMap=null;
   D.sessions.forEach(s=>{if(s.init===undefined){if(!seedMap){seedMap={};seed().sessions.forEach(x=>seedMap[x.id]=x.init);}s.init=seedMap[s.id]||ouvsActifs(s);}});
   return D;
 }
-function construireSessions(D){ // crée les sessions vides d'après les jours configurés (conserve l'existant)
+function construireSessions(D){ // crée les sessions d'après les jours configurés ; le passé n'est pas modifié
+  const today=todayStr();const neuf=!D.sessions.length;
   const ex={};D.sessions.forEach(s=>ex[s.id]=s);
-  D.sessions=sessionsDates(D).map(x=>{const id=x.date+'_'+x.site;if(ex[id]){const s=ex[id];s.nb=s.extra?Math.max(x.nb,s.slots.length):x.nb;s.duree=x.duree;while(s.slots.length<s.nb)s.slots.push({ouv:null,trait:'',note:''});return s;}
-    return {id,date:x.date,site:x.site,nb:x.nb,duree:x.duree,statut:'auto',lock:false,note:'',slots:Array.from({length:x.nb},()=>({ouv:null,trait:'',note:''}))};});
+  const out=[],vus=new Set();
+  sessionsDates(D).forEach(x=>{const id=x.date+'_'+x.site;vus.add(id);const s=ex[id];
+    if(s){
+      if(s.date>=today){s.nb=s.extra?Math.max(x.nb,s.slots.length):x.nb;s.duree=x.duree;
+        while(s.slots.length<s.nb)s.slots.push({ouv:null,trait:'',note:''});
+        if(!s.extra)while(s.slots.length>s.nb&&!s.slots[s.slots.length-1].ouv)s.slots.pop();}
+      out.push(s);return;}
+    if(!neuf&&x.date<today)return;
+    out.push({id,date:x.date,site:x.site,nb:x.nb,duree:x.duree,statut:'auto',lock:false,note:'',slots:Array.from({length:x.nb},()=>({ouv:null,trait:'',note:''}))});});
+  D.sessions.forEach(s=>{if(!vus.has(s.id)&&s.date<today&&s.date>=D.params.debut&&s.date<=D.params.fin)out.push(s);});
+  out.sort((a,b)=>a.date.localeCompare(b.date)||a.site.localeCompare(b.site));
+  D.sessions=out;
 }
 /* Binôme initial & modifications */
 function ouvsActifs(s){return s.slots.filter(x=>x.ouv&&!x.absent).map(x=>x.ouv);}
@@ -801,7 +833,7 @@ $('logoutBtn').onclick=async()=>{ try{ if(fb&&firebase.auth().currentUser)await 
 function nbNouveaux(){return Object.values(SIG).filter(s=>s.statut==='nouveau').length;}
 function renderTabs(){
   const T=ROLE==='admin'
-    ?[['planning','Planning'],['bilan','Bilan'],['signalements','Signalements'],['conges','Congés'],['ouvreurs','Ouvreurs'],['regles','Règles'],['alertes','Alertes'],['versions','Versions'],['exports','Exports']]
+    ?[['planning','Planning'],['heures','Heures'],['bilan','Bilan'],['signalements','Signalements'],['conges','Congés'],['ouvreurs','Ouvreurs'],['regles','Règles'],['alertes','Alertes'],['versions','Versions'],['exports','Exports']]
     :[['planning','Planning'],['mes','Mes sessions'],['signaler','Signaler']];
   const n=nbNouveaux();
   const Y=anneesVisibles();
@@ -813,7 +845,7 @@ function renderTabs(){
 function render(){
   if(!ROLE)return; renderTabs();
   if(!D){$('main').innerHTML='<div class="card" style="text-align:center;padding:30px"><h3>Aucun planning publié pour l\'instant</h3><p class="muted small">Le planning apparaîtra ici dès qu\'il sera publié.</p></div>';return;}
-  const V={planning:vPlanning,bilan:vBilan,signalements:vSignalements,conges:vConges,ouvreurs:vOuvreurs,regles:vRegles,alertes:vAlertes,versions:vVersions,exports:vExports,mes:vMes,signaler:vSignaler}[VIEW]||vPlanning;
+  const V={planning:vPlanning,heures:vHeures,bilan:vBilan,signalements:vSignalements,conges:vConges,ouvreurs:vOuvreurs,regles:vRegles,alertes:vAlertes,versions:vVersions,exports:vExports,mes:vMes,signaler:vSignaler}[VIEW]||vPlanning;
   $('main').innerHTML='';V($('main'));
 }
 function chip(id,extra,cls){const o=(D&&ouvById(D,id))||ouvAll(id);if(!o)return `<span class="chip ghost">${extra||'—'}</span>`;return `<span class="chip ${FILTRE&&FILTRE!==id?'dim':''} ${cls||''}" style="background:${o.couleur}">${esc(o.nom)}${extra||''}</span>`;}
@@ -830,13 +862,13 @@ function vPlanning(el){
     <select id="fOuv"><option value="">Tous les ouvreurs</option>${D.ouvreurs.map(o=>`<option value="${o.id}" ${FILTRE===o.id?'selected':''}>${esc(o.nom)}</option>`).join('')}</select>
     <div class="legend">${D.ouvreurs.map(o=>chip(o.id)).join('')}<span class="small muted" style="align-self:center;margin-left:8px"><span class="dleg"><span class="dot mo"></span>modifiée</span><span class="dleg"><span class="dot cg"></span>en congé</span><span class="dleg"><span class="dot rp"></span>remplacement</span></span></div>
     <span class="spacer"></span>
-    ${ROLE==='admin'?`<button class="btn sm" id="goAl">${nErr?`⚠ ${nErr} alerte(s)`:'✓ Règles respectées'}</button><button class="btn sm pri" id="recalcBtn">Recalculer…</button>`:''}
+    ${ROLE==='admin'?`<button class="btn sm" id="goAl">${nErr?`⚠ ${nErr} alerte(s)`:'✓ Règles respectées'}</button><button class="btn sm" id="xchBtn">⇄ Échange</button><button class="btn sm pri" id="recalcBtn">Recalculer…</button>`:''}
     <button class="btn sm" id="goToday">Aujourd'hui</button>
   </div><div id="months"></div>`;
   $('fOuv').onchange=e=>{FILTRE=e.target.value;render();};
   if($('yPub'))$('yPub').onclick=()=>{const p=!PUB[CUR];confirmDlg(p?'Publier le planning '+CUR:'Retirer la publication',p?'Les ouvreurs pourront consulter le planning '+CUR+' et signaler leurs absences ou échanges. Tu pourras toujours le modifier.':'Les ouvreurs ne verront plus le planning '+CUR+'.',()=>{PUB[CUR]=p;savePub();render();toast(p?'Planning '+CUR+' publié':'Publication retirée');});};
   $('goToday').onclick=()=>{const t=document.querySelector('.sess.today')||document.querySelector('[data-m="'+today.slice(0,7)+'"]');if(t)t.scrollIntoView({behavior:'smooth',block:'center'});};
-  if(ROLE==='admin'){$('goAl').onclick=()=>{VIEW='alertes';render();};$('recalcBtn').onclick=()=>recalcDialog();}
+  if(ROLE==='admin'){$('goAl').onclick=()=>{VIEW='alertes';render();};$('recalcBtn').onclick=()=>recalcDialog();$('xchBtn').onclick=()=>echangeDialog();}
   const jours=[...D.jours].sort((a,b)=>((a.wd+6)%7)-((b.wd+6)%7));
   const byM={};D.sessions.forEach(s=>{(byM[mKey(s.date)]=byM[mKey(s.date)]||[]).push(s);});
   let h='';
@@ -899,7 +931,7 @@ function sessionDialog(id){
       <div class="field"><label>Traitement des heures</label><select data-t="${i}">${traitOptions(sl.trait)}</select></div></div>
       <div class="row"><div class="field"><label>Remplace</label><select data-r="${i}">${ouvOptions(sl.remplace,true)}</select></div>
       <div class="field"><label>Note</label><input type="text" data-n="${i}" value="${esc(sl.note||'')}" placeholder="Annotation libre"></div></div>
-      <div class="row"><label class="opt"><input type="checkbox" data-a="${i}" ${sl.absent?'checked':''}> Absent (heures non comptées)</label><span class="spacer"></span><button class="btn sm" data-p="${i}">Proposer un remplaçant</button></div>
+      <div class="row"><label class="opt"><input type="checkbox" data-a="${i}" ${sl.absent?'checked':''}> Absent (heures non comptées)</label><span class="spacer"></span>${sl.ouv&&!sl.absent?`<button class="btn sm" data-xc="${i}">⇄ Échanger</button>`:''}<button class="btn sm" data-p="${i}">Proposer un remplaçant</button></div>
       <div data-pl="${i}"></div></div>`;}).join('')}
     <button class="btn sm" id="sAdd" style="margin-bottom:12px">+ Ajouter un ouvreur sur cette session</button>
     <div class="field"><label>Note de session</label><input type="text" id="sNote" value="${esc(W.note||'')}"></div>
@@ -913,6 +945,7 @@ function sessionDialog(id){
     const bi=m.querySelector('#sInit');if(bi)bi.onclick=()=>{W.statut='auto';W.extra=false;W.nb=(D.jours.find(j=>j.wd===wd(s.date)&&j.site===s.site)||{nb:s.init.length}).nb;W.slots=s.init.map(id=>({ouv:id,trait:'',note:''}));while(W.slots.length<W.nb)W.slots.push({ouv:null,trait:'',note:''});draw(m,close);toast('Binôme initial rétabli — pense à enregistrer');};
     const ad=m.querySelector('#sAdd');if(ad)ad.onclick=()=>{sync();W.slots.push({ouv:null,trait:'',note:''});W.nb=W.slots.length;W.extra=true;draw(m,close);};
     m.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{sync();W.slots.splice(+b.dataset.rm,1);W.nb=Math.max(1,W.slots.length);W.extra=W.slots.length!==((D.jours.find(j=>j.wd===wd(s.date)&&j.site===s.site)||{}).nb);draw(m,close);});
+    m.querySelectorAll('[data-xc]').forEach(b=>b.onclick=()=>{sync();const a=W.slots[+b.dataset.xc].ouv;if(JSON.stringify(W)!==JSON.stringify(s)){snapshot(`Avant modification ${frD(s.date)} ${s.site}`);Object.assign(s,W);save();}close();render();echangeDialog(s.id,a);});
     m.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{sync();const i=+b.dataset.p;const abs=W.slots[i].ouv;
       const tmp=clone(D);const t=tmp.sessions.find(x=>x.id===id);t.slots=clone(W.slots);t.slots[i].ouv=null;
       const P=proposer(tmp,id,abs);const box=m.querySelector(`[data-pl="${i}"]`);
@@ -959,7 +992,7 @@ function vBilan(el){
   const mois=[...new Set(D.sessions.map(s=>mKey(s.date)))].sort();
   const tot={contrat:0,planif:0,faites:0,aVenir:0,dues:0,sup:0,recup:0,libre:0};
   const rows=D.ouvreurs.map(o=>{const b=B[o.id];Object.keys(tot).forEach(k=>tot[k]+=b[k]);
-    return `<tr><td>${chip(o.id)}</td><td class="n">${o.hSem} h</td><td class="n">${hfmt(b.contrat)}</td><td class="n">${hfmt(b.planif)}</td><td class="n">${hfmt(b.faites)}</td><td class="n">${hfmt(b.aVenir)}</td>
+    return `<tr><td>${chip(o.id)}</td><td class="n">${hfmt(o.hSem)}/sem<br><span class="small muted">${hfmt(hMois(D,o))}/mois</span></td><td class="n">${hfmt(b.contrat)}</td><td class="n">${hfmt(b.planif)}</td><td class="n">${hfmt(b.faites)}</td><td class="n">${hfmt(b.aVenir)}</td>
     <td class="n ${b.dues<0?'neg':b.dues>0?'warn':''}">${hfmt(b.dues)}</td><td><div class="bar"><i style="width:${Math.min(100,b.pct*100)}%"></i></div><span class="small">${Math.round(b.pct*100)} %</span></td>
     <td class="n">${hfmt(b.sup)}</td><td class="n">${hfmt(b.recup)}</td><td class="n">${hfmt(b.libre)}</td><td class="small">${D.sites.map(si=>si+' '+(b.site[si]||0)).join(' · ')}</td></tr>`;}).join('');
   const besoin=D.sessions.filter(slotCounts).reduce((a,s)=>a+s.nb*s.duree,0);
@@ -973,6 +1006,56 @@ function vBilan(el){
   ${mois.map(mk=>{let t=0;return `<tr><td style="text-transform:capitalize">${MOIS[+mk.slice(5)-1]}</td>${D.ouvreurs.map(o=>{const v=(B[o.id].mois[mk]||{}).contrat||0;t+=v;const ex=B[o.id].mois[mk]||{};const plus=(ex.sup||0)+(ex.recup||0)+(ex.libre||0);return `<td class="n">${hfmt(v)}${plus?` <span class="warn small">+${hfmt(plus)}</span>`:''}</td>`;}).join('')}<td class="n">${hfmt(t)}</td></tr>`;}).join('')}
   <tr class="tot"><td>Contrat mensualisé</td>${D.ouvreurs.map(o=>`<td class="n">${hfmt(B[o.id].contrat/12)}</td>`).join('')}<td></td></tr>
   </tbody></table></div>`;
+}
+
+/* ═══════════════ VUE HEURES (récap semaine / mois) ═══════════════ */
+let HMODE='semaine',HFILTRE='';
+function heuresRecap(D,mode){
+  const P=D.params;const per=[];
+  if(mode==='mois'){let d=P.debut.slice(0,7)+'-01';while(d<=P.fin){const y=+d.slice(0,4),m=+d.slice(5,7);const fin=fd(new Date(Date.UTC(y,m,0)));per.push({k:d.slice(0,7),du:d,au:fin,lbl:MOIS[m-1]+(y!==P.annee?' '+y:'')});d=addD(fin,1);}}
+  else {let d=monday(P.debut);while(d<=P.fin){const k=isoWeek(addD(d,3));per.push({k:d,du:d,au:addD(d,6),lbl:`S${k.w} · ${frDs(d)} – ${frDs(addD(d,6))}`});d=addD(d,7);}}
+  const keyOf=mode==='mois'?(s=>mKey(s.date)):(s=>monday(s.date));
+  const acc={};D.ouvreurs.forEach(o=>acc[o.id]={});
+  D.sessions.forEach(s=>{if(!slotCounts(s))return;const k=keyOf(s);s.slots.forEach(sl=>{if(!sl.ouv||sl.absent||!acc[sl.ouv])return;const a=acc[sl.ouv][k]||(acc[sl.ouv][k]={h:0,sup:0,recup:0,libre:0,n:0});a.n++;
+    if(sl.trait==='sup')a.sup+=s.duree;else if(sl.trait==='recup')a.recup+=s.duree;else if(sl.trait==='libre')a.libre+=s.duree;else a.h+=s.duree;});});
+  const cible=(o,p)=>{if(!o.hSem)return 0;const du=[p.du,P.debut,o.debut||''].sort().pop(),au=[p.au,P.fin,o.fin||'9999-12-31'].sort()[0];if(au<du)return 0;
+    const f=(daysBetween(du,au)+1)/(daysBetween(p.du,p.au)+1);return (mode==='mois'?hMois(D,o):o.hSem)*f;};
+  return {per,acc,cible};
+}
+function vHeures(el){
+  const today=todayStr();const R=heuresRecap(D,HMODE);const B=bilan(D,today);
+  const O=D.ouvreurs.filter(o=>!HFILTRE||o.id===HFILTRE);
+  const f=(h)=>hfmt(h).replace(' h 00','h');
+  const ecart=(v,c)=>{const e=v-c;if(Math.abs(e)<0.01)return '<span class="ec pos">✓</span>';return `<span class="ec ${e>0?'neg':'warn'}">${e>0?'+':'−'}${hfmt(Math.abs(e))}</span>`;};
+  const rows=R.per.map(p=>{const cur=p.du<=today&&today<=p.au;const fut=p.du>today;
+    return `<tr class="${cur?'cur':''} ${fut?'fut':''}"><td>${p.lbl}</td>${O.map(o=>{const a=R.acc[o.id][p.k]||{h:0,sup:0,recup:0,libre:0,n:0};const c=R.cible(o,p);
+      const cg=D.conges.some(x=>x.ouv===o.id&&x.du<=p.au&&x.au>=p.du);const ext=[a.sup?`sup ${hfmt(a.sup)}`:'',a.recup?`récup ${hfmt(a.recup)}`:'',a.libre?`autre ${hfmt(a.libre)}`:''].filter(Boolean).join(' · ');
+      return `<td class="c"><span class="hv">${hfmt(a.h)}</span>${cg?' <span class="dot cg" title="Congé sur la période"></span>':''}${o.hSem?ecart(a.h,c):''}${ext?`<span class="ec small" style="color:var(--cyan)">${ext}</span>`:''}</td>`;}).join('')}</tr>`;}).join('');
+  const lignes=[['Contrat sur l\'année',o=>hfmt(B[o.id].contrat)],['Heures planifiées (contrat)',o=>hfmt(B[o.id].planif)],
+    ['dont déjà faites',o=>hfmt(B[o.id].faites)],
+    ['Heures dues à l\'entreprise',o=>{const d=B[o.id].dues;return o.hSem&&d>0.01?`<span class="warn">${hfmt(d)}</span>`:'—';}],
+    ['Heures au-delà du contrat',o=>{const d=-B[o.id].dues;return o.hSem&&d>0.01?`<span class="neg">${hfmt(d)}</span>`:'—';}],
+    ['Heures sup payées',o=>B[o.id].sup?`<span style="color:var(--cyan)">${hfmt(B[o.id].sup)}</span>`:'—'],
+    ['Récupération',o=>B[o.id].recup?hfmt(B[o.id].recup):'—'],['Autre (annotation)',o=>B[o.id].libre?hfmt(B[o.id].libre):'—'],
+    ['Écart à ce jour',o=>{if(!o.hSem)return '—';const P=D.params;const a=[P.debut,o.debut||''].sort().pop(),b=[today,P.fin,o.fin||'9999-12-31'].sort()[0];const tot=daysBetween(P.debut,P.fin)+1;
+      const att=b<a?0:B[o.id].contrat*(daysBetween(a,b)+1)/Math.max(1,(daysBetween([P.debut,o.debut||''].sort().pop(),[P.fin,o.fin||'9999-12-31'].sort()[0])+1));const e=B[o.id].faites-att;
+      return Math.abs(e)<0.01?'<span class="pos">à jour</span>':`<span class="${e>0?'neg':'warn'}">${e>0?'+':'−'}${hfmt(Math.abs(e))}</span>`;}]];
+  el.innerHTML=`<div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:10px"><h2 style="margin:0">Heures ${D.params.annee}</h2><span class="spacer"></span>
+    <div class="seg"><button data-hm="semaine" class="${HMODE==='semaine'?'on':''}">Par semaine</button><button data-hm="mois" class="${HMODE==='mois'?'on':''}">Par mois</button></div>
+    <select id="hF" style="width:auto"><option value="">Tous les ouvreurs</option>${D.ouvreurs.map(o=>`<option value="${o.id}" ${HFILTRE===o.id?'selected':''}>${esc(nomComplet(o))}</option>`).join('')}</select>
+    <button class="btn sm" id="hCsv">Exporter (CSV)</button></div>
+  <div class="card"><h3 style="margin-top:0">Récapitulatif ${D.params.annee}</h3><div class="tw"><table class="t"><thead><tr><th></th>${O.map(o=>`<th class="n">${chip(o.id)}</th>`).join('')}</tr></thead><tbody>
+    <tr><td class="muted">Contrat</td>${O.map(o=>`<td class="n small">${o.hSem?`${hfmt(o.hSem)}/sem · ${hfmt(hMois(D,o))}/mois`:'renfort'}</td>`).join('')}</tr>
+    ${lignes.map(([l,fn])=>`<tr><td>${l}</td>${O.map(o=>`<td class="n">${fn(o)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="small dim">Heures dues = contrat annuel − heures planifiées au titre du contrat. Les heures sup payées, la récupération et « autre » sont comptées à part. « Écart à ce jour » compare les heures déjà faites au contrat au prorata des jours écoulés.</p></div>
+  <div class="card"><h3 style="margin-top:0">${HMODE==='mois'?'Par mois':'Par semaine'}</h3><div class="tw"><table class="t ht"><thead><tr><th>${HMODE==='mois'?'Mois':'Semaine'}</th>${O.map(o=>`<th class="c" style="text-align:center">${chip(o.id)}<div class="small muted" style="font-weight:600">cible ${hfmt(HMODE==='mois'?hMois(D,o):o.hSem)}</div></th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small dim">Sous chaque total : l'écart avec la cible du contrat (<span class="neg">+ au-delà</span>, <span class="warn">− heures en moins</span>, <span class="pos">✓ conforme</span>). <span class="dot cg"></span> congé sur la période.</p></div>`;
+  el.querySelectorAll('[data-hm]').forEach(b=>b.onclick=()=>{HMODE=b.dataset.hm;render();});
+  $('hF').onchange=e=>{HFILTRE=e.target.value;render();};
+  $('hCsv').onclick=()=>{const L=[[HMODE==='mois'?'Mois':'Semaine',...O.flatMap(o=>[nomComplet(o)+' (h)',nomComplet(o)+' cible',nomComplet(o)+' sup',nomComplet(o)+' récup'])]];
+    R.per.forEach(p=>L.push([p.lbl,...O.flatMap(o=>{const a=R.acc[o.id][p.k]||{h:0,sup:0,recup:0};return [a.h,Math.round(R.cible(o,p)*100)/100,a.sup,a.recup];})]));
+    const csv=L.map(r=>r.map(x=>typeof x==='number'?String(x).replace('.',','):'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');
+    dl(new Blob(['﻿'+csv],{type:'text/csv'}),`heures_${HMODE}_${D.params.annee}.csv`);};
 }
 
 /* ═══════════════ VUE ALERTES ═══════════════ */
@@ -1001,7 +1084,7 @@ function vConges(el){
   <div class="card"><h3>Liste des congés</h3>
   <div class="tw"><table class="t cgt"><thead><tr><th>Ouvreur</th><th>Période</th><th class="n">Durée</th><th>Sessions</th><th>État</th><th>Note</th><th></th></tr></thead><tbody>
   ${L.map(c=>{const n=D.sessions.filter(s=>s.date>=c.du&&s.date<=c.au&&s.slots.some(x=>x.ouv===c.ouv&&!x.absent)).length;const d=daysBetween(c.du,c.au)+1;const [e,col]=etat(c);
-    return `<tr><td>${chip(c.ouv)}</td><td><b>${frD(c.du)}</b> <span class="dim">→</span> <b>${frD(c.au)}</b></td><td class="n">${d} j <span class="dim">(${f1(d/7)} sem.)</span></td><td class="${n?'neg':''}">${n?n+' à remplacer':'<span class="dim">—</span>'}</td><td><span class="stt"><i style="background:${col}"></i>${e}</span></td><td>${esc(c.note||'')}</td><td><button class="btn sm dan" data-del="${c.id}">Supprimer</button></td></tr>`;}).join('')||'<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">Aucun congé saisi pour l\'instant.</td></tr>'}
+    return `<tr><td>${chip(c.ouv)}</td><td><b>${frD(c.du)}</b> <span class="dim">→</span> <b>${frD(c.au)}</b></td><td class="n">${d} j <span class="dim">(${f1(d/7)} sem.)</span></td><td class="${n?'neg':''}">${n?n+' à remplacer':'<span class="dim">—</span>'}</td><td><span class="stt"><i style="background:${col}"></i>${e}</span></td><td>${esc(c.note||'')}</td><td>${n?`<button class="btn sm pri" data-rpc="${c.id}">Remplaçants</button> `:''}<button class="btn sm dan" data-del="${c.id}">Supprimer</button></td></tr>`;}).join('')||'<tr><td colspan="7" class="muted" style="text-align:center;padding:18px">Aucun congé saisi pour l\'instant.</td></tr>'}
   </tbody></table></div></div>`;
   const info=()=>{const du=$('cD').value,au=$('cA').value;$('cInfo').textContent=du&&au&&au>=du?`${daysBetween(du,au)+1} jours, soit ${f1((daysBetween(du,au)+1)/7)} semaine(s)`:'';};
   $('cD').onchange=()=>{if(!$('cA').value||$('cA').value<$('cD').value)$('cA').value=addD($('cD').value,6);info();};$('cA').onchange=info;
@@ -1009,7 +1092,10 @@ function vConges(el){
     if(!c.du||!c.au||c.au<c.du){toast('Dates invalides');return;}
     snapshot('Avant ajout congé');D.conges.push(c);save();render();
     const n=D.sessions.filter(s=>s.date>=c.du&&s.date<=c.au&&s.slots.some(x=>x.ouv===c.ouv)).length;
-    if(n)confirmDlg('Sessions à remplacer',`${(ouvById(D,c.ouv)||{}).nom} est planifié(e) sur ${n} session(s) pendant ce congé. Veux-tu recalculer le planning à partir du ${frD(c.du)} ? Tu verras un aperçu avant de valider.`,()=>recalcDialog(c.du));};
+    if(n)modal(`<h3>Sessions à remplacer</h3><p class="muted">${esc((ouvById(D,c.ouv)||{}).nom)} est planifié(e) sur <b>${n} session(s)</b> pendant ce congé. Comment veux-tu les gérer ?</p>
+      <div class="foot"><button class="btn" data-x>Plus tard</button><button class="btn" data-rc>Recalculer le planning</button><button class="btn pri" data-rp>Choisir les remplaçants</button></div>`,(m,close)=>{
+      m.querySelector('[data-x]').onclick=close;m.querySelector('[data-rc]').onclick=()=>{close();recalcDialog(c.du);};m.querySelector('[data-rp]').onclick=()=>{close();remplacerConge(c);};});};
+  el.querySelectorAll('[data-rpc]').forEach(b=>b.onclick=()=>remplacerConge(D.conges.find(c=>c.id===b.dataset.rpc)));
   el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>confirmDlg('Supprimer le congé','Le congé sera retiré (le planning n\'est pas modifié).',()=>{snapshot('Avant suppression congé');D.conges=D.conges.filter(c=>c.id!==b.dataset.del);save();render();}));
 }
 
@@ -1022,39 +1108,47 @@ function vOuvreurs(el){
     const fait=ses.filter(s=>s.date<today).length;
     const rots=D.rotations.filter(r=>r.ordre.includes(o.id)).map(r=>r.site);
     const per=o.debut||o.fin?`${o.debut?'du '+frD(o.debut):''} ${o.fin?'au '+frD(o.fin):''}`:'Toute l\'année';
-    const lim=x=>{if(!x||!x.ok)return '<span class="no">Non autorisé</span>';const a=x.min||0,b=x.max===''||x.max==null?null:x.max;
-      if(!a&&b==null)return 'Sans limite';if(a&&b!=null&&a===b)return `${a} fois / mois`;return `${a?'min '+a:''}${a&&b!=null?' · ':''}${b!=null?'max '+b:''} / mois`;};
-    return `<div class="oc" style="--c:${o.couleur}"><div class="h"><div class="av">${esc((o.nom||'?')[0].toUpperCase())}</div><div><div class="nm">${esc(o.nom)}</div><div class="sub">${o.hSem?o.hSem+' h / semaine':'Renfort occasionnel'} · ${per}</div></div><span class="spacer"></span><button class="btn sm" data-ed="${o.id}">Modifier</button></div>
+    const lim=x=>{if(!x||!x.ok)return '<span class="no">Non autorisé</span>';if(x.fixe)return '<b>Toutes les sessions</b>';const a=x.min||0,b=x.max===''||x.max==null?null:x.max,w=x.wmax===''||x.wmax==null?null:x.wmax;
+      const pm=(!a&&b==null)?'':(a&&b!=null&&a===b)?`${a} fois / mois`:`${a?'min '+a:''}${a&&b!=null?' · ':''}${b!=null?'max '+b:''} / mois`;
+      const pw=w!=null?`max ${w} / semaine`:'';return [pm,pw].filter(Boolean).join(' · ')||'Sans limite';};
+    return `<div class="oc" style="--c:${o.couleur}"><div class="h"><div class="av">${esc((o.nom||'?')[0].toUpperCase())}</div><div><div class="nm">${esc(nomComplet(o))}</div><div class="sub">${o.hSem?`${hfmt(o.hSem)} / semaine · ${hfmt(hMois(D,o))} / mois`:'Renfort occasionnel'} · ${per}</div></div><span class="spacer"></span><button class="btn sm" data-ed="${o.id}">Modifier</button></div>
     <div class="kv"><div><b>${o.maxSem}</b><span>max sessions / sem.</span></div><div><b>${ses.length}</b><span>sessions planifiées</span></div><div><b>${fait}</b><span>déjà faites</span></div></div>
     <table class="st">${D.sites.map(s=>`<tr><td>${s}</td><td>${lim(o.sites[s])}${rots.includes(s)?' <span class="small muted">· en rotation</span>':''}</td></tr>`).join('')}</table></div>`;}).join('');
   el.innerHTML=`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Ouvreurs</h2><span class="spacer"></span><button class="btn pri" id="oNew">+ Ajouter un ouvreur</button></div>
-  <p class="small muted" style="margin-top:0">Les règles de chaque ouvreur : contrat, nombre maximum de sessions par semaine, salles autorisées et limites par mois. Les rotations mensuelles se règlent dans l'onglet Règles.</p>
+  <p class="small muted" style="margin-top:0">Les règles de chaque ouvreur : contrat (heures par semaine et par mois), nombre maximum de sessions par semaine, salles autorisées et fréquences. Les rotations mensuelles se règlent dans l'onglet Règles.</p>
   <div class="og">${cards||'<p class="muted">Aucun ouvreur.</p>'}</div>`;
   $('oNew').onclick=()=>ouvreurDialog(null);
   el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>ouvreurDialog(b.dataset.ed));
 }
 function ouvreurDialog(id){
-  const nouveau=!id;const s0={};D.sites.forEach(x=>s0[x]={ok:true,min:0,max:''});
-  const o=nouveau?{id:uid(),nom:'',couleur:PALETTE[D.ouvreurs.length%PALETTE.length],hSem:8,maxSem:1,debut:'',fin:'',sites:s0}:clone(ouvById(D,id));
-  modal(`<h3>${nouveau?'Ajouter un ouvreur':'Modifier '+esc(o.nom)}</h3>
+  const nouveau=!id;const s0={};D.sites.forEach(x=>s0[x]={ok:true,min:0,max:'',wmax:'',fixe:false});
+  const o=nouveau?{id:uid(),nom:'',nomFamille:'',couleur:PALETTE[D.ouvreurs.length%PALETTE.length],hSem:8,maxSem:1,debut:'',fin:'',sites:s0}:clone(ouvById(D,id));
+  const sem=D.params.semaines||52;const r2=x=>Math.round(x*100)/100;
+  modal(`<h3>${nouveau?'Ajouter un ouvreur':'Modifier '+esc(nomComplet(o))}</h3>
   <div class="f-inline"><div class="field"><label>Prénom</label><input type="text" id="eN" value="${esc(o.nom)}" placeholder="ex. Léa"></div>
-  <div class="field"><label>Couleur</label><input type="color" id="eC" value="${o.couleur}" style="height:40px;padding:2px"></div>
-  <div class="field"><label>Contrat (h/sem)</label><input type="number" step="0.5" id="eH" value="${o.hSem}"></div>
+  <div class="field"><label>Nom</label><input type="text" id="eNF" value="${esc(o.nomFamille||'')}" placeholder="ex. Martin"></div>
+  <div class="field"><label>Couleur</label><input type="color" id="eC" value="${o.couleur}" style="height:40px;padding:2px"></div></div>
+  <h3 style="margin-top:14px">Contrat</h3>
+  <div class="f-inline"><div class="field"><label>Heures / semaine</label><input type="number" step="0.25" id="eH" value="${o.hSem}"></div>
+  <div class="field"><label>Heures / mois</label><input type="number" step="0.01" id="eHM" value="${r2(o.hSem*sem/12)}"></div>
   <div class="field"><label>Max sessions / semaine</label><input type="number" id="eM" value="${o.maxSem}"></div>
   <div class="field"><label>Début contrat</label><input type="date" id="eD" value="${o.debut||''}"></div>
   <div class="field"><label>Fin contrat</label><input type="date" id="eF" value="${o.fin||''}"></div></div>
-  <p class="small dim">Contrat à 0 h = renfort ou remplaçant occasionnel, sans heures dues.</p>
-  <h3 style="margin-top:14px">Salles</h3><p class="small muted">Cocher si autorisé, puis minimum / maximum de sessions par mois sur la salle (vide = pas de limite).</p>
-  <div class="sites-g"><span></span><span class="small muted">Autorisé</span><span class="small muted">Min / mois</span><span class="small muted">Max / mois</span>
-  ${D.sites.map(s=>{const x=o.sites[s]||{ok:false,min:0,max:''};return `<b>${s}</b><input type="checkbox" data-sok="${s}" ${x.ok?'checked':''}><input type="number" data-smin="${s}" value="${x.min||0}"><input type="number" data-smax="${s}" value="${x.max===''||x.max==null?'':x.max}" placeholder="∞">`;}).join('')}</div>
+  <p class="small dim">Heures / mois = heures / semaine × ${sem} semaines ÷ 12 (les deux champs sont liés). Contrat à 0 h = renfort ou remplaçant occasionnel, sans heures dues.</p>
+  <h3 style="margin-top:14px">Salles et fréquences</h3><p class="small muted" style="margin-top:0">« Toutes » : l'ouvreur est prioritaire sur chaque session de la salle. Laisser vide = pas de limite.</p>
+  <div class="sg6"><span></span><span class="hd">Autorisé</span><span class="hd">Toutes les sessions</span><span class="hd">Min / mois</span><span class="hd">Max / mois</span><span class="hd">Max / semaine</span>
+  ${D.sites.map(s=>{const x=o.sites[s]||{ok:false,min:0,max:'',wmax:'',fixe:false};const v=y=>y===''||y==null?'':y;return `<b>${s}</b><input type="checkbox" data-sok="${s}" ${x.ok?'checked':''}><input type="checkbox" data-sfx="${s}" ${x.fixe?'checked':''}><input type="number" data-smin="${s}" value="${x.min||0}"><input type="number" data-smax="${s}" value="${v(x.max)}" placeholder="∞"><input type="number" data-sw="${s}" value="${v(x.wmax)}" placeholder="∞">`;}).join('')}</div>
   <div class="foot">${nouveau?'':'<button class="btn dan" data-rm>Retirer</button><span class="spacer"></span>'}<button class="btn" data-x>Annuler</button><button class="btn pri" data-ok>${nouveau?'Ajouter':'Enregistrer'}</button></div>`,(m,close)=>{
     const q=s=>m.querySelector(s);
+    q('#eH').oninput=()=>{q('#eHM').value=r2((+q('#eH').value||0)*sem/12);};
+    q('#eHM').oninput=()=>{q('#eH').value=r2((+q('#eHM').value||0)*12/sem);};
+    m.querySelectorAll('[data-sfx]').forEach(c=>c.onchange=()=>{if(c.checked)q(`[data-sok="${c.dataset.sfx}"]`).checked=true;});
     q('[data-x]').onclick=close;
     if(!nouveau)q('[data-rm]').onclick=()=>{close();confirmDlg('Retirer '+esc(o.nom),'Ses sessions planifiées resteront à son nom tant que tu ne recalcules pas. Pour un départ en cours d\'année, préfère renseigner une date de fin de contrat.',()=>{snapshot('Avant retrait de '+o.nom);D.ouvreurs=D.ouvreurs.filter(x=>x.id!==o.id);D.rotations.forEach(r=>r.ordre=r.ordre.filter(x=>x!==o.id));save();render();toast(o.nom+' retiré(e)');});};
     q('[data-ok]').onclick=()=>{
-      o.nom=q('#eN').value.trim();if(!o.nom){toast('Indique un prénom');return;}
+      o.nom=q('#eN').value.trim();o.nomFamille=q('#eNF').value.trim();if(!o.nom){toast('Indique un prénom');return;}
       o.couleur=q('#eC').value;o.hSem=+q('#eH').value||0;o.maxSem=+q('#eM').value||0;o.debut=q('#eD').value;o.fin=q('#eF').value;
-      D.sites.forEach(s=>{o.sites[s]={ok:q(`[data-sok="${s}"]`).checked,min:+q(`[data-smin="${s}"]`).value||0,max:q(`[data-smax="${s}"]`).value===''?'':+q(`[data-smax="${s}"]`).value};});
+      D.sites.forEach(s=>{const n=a=>q(`[${a}="${s}"]`).value;o.sites[s]={ok:q(`[data-sok="${s}"]`).checked,fixe:q(`[data-sfx="${s}"]`).checked,min:+n('data-smin')||0,max:n('data-smax')===''?'':+n('data-smax'),wmax:n('data-sw')===''?'':+n('data-sw')};});
       snapshot(nouveau?'Avant ajout de '+o.nom:'Avant modification de '+o.nom);
       if(nouveau)D.ouvreurs.push(o);else D.ouvreurs[D.ouvreurs.findIndex(x=>x.id===o.id)]=o;
       save();close();render();
@@ -1081,47 +1175,61 @@ function vRegles(el){
     <div class="field"><label>Heures non planifiées</label><select id="pR"><option value="egale" ${W.params.repartition==='egale'?'selected':''}>À parts égales</option><option value="prorata" ${W.params.repartition==='prorata'?'selected':''}>Au prorata</option></select></div>
     <div class="field"><label>Semaines de congés / ouvreur</label><input type="number" id="pC" value="${W.params.congesSem??5}"></div>
   </div></div>
-  <div class="card"><h3>Sessions</h3><div id="jl"></div><button class="btn sm" id="jAdd">+ Ajouter un jour</button></div>
-  <div class="card"><h3>Ouvreurs</h3><p class="small muted">Contrats, salles autorisées et limites de chaque ouvreur : onglet <a href="#" id="goO">Ouvreurs</a>.</p></div>
-  <div class="card"><h3>Rotations mensuelles</h3><p class="small muted">Chaque mois, une seule personne de la liste va sur la salle (une fois). Les autres membres n'y vont pas ce mois-là.</p><div id="rl"></div><button class="btn sm" id="rAdd">+ Ajouter une rotation</button></div>
+  <div class="card"><h3>Salles</h3><div id="sl"></div>
+    <div class="row" style="margin-top:6px"><input type="text" id="sNew" placeholder="Nouvelle salle (ex. BE4)" style="max-width:220px"><button class="btn sm" id="sAddS">+ Ajouter la salle</button></div></div>
+  <div class="card"><h3>Sessions d'ouverture</h3><p class="small muted" style="margin-top:0">Chaque ligne crée une session toutes les semaines : jour, salle, nombre d'ouvreurs et durée.</p>
+    <div class="tw"><table class="t"><thead><tr><th>Jour</th><th>Salle</th><th class="n">Ouvreurs</th><th class="n">Durée (h)</th><th class="n">Heures / semaine</th><th></th></tr></thead><tbody id="jl"></tbody></table></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm" id="jAdd">+ Ajouter une session</button><span class="spacer"></span><span class="small muted" id="jTot"></span></div></div>
+  <div class="card"><h3>Fréquences par salle</h3><p class="small muted" style="margin-top:0">Pour chaque ouvreur et chaque salle : interdit, autorisé ou « toutes les sessions » (prioritaire), puis le nombre de passages par mois (min – max) et par semaine (max). Vide = pas de limite.</p>
+    <div class="tw"><table class="t fq-t"><thead id="fh"></thead><tbody id="fl"></tbody></table></div></div>
+  <div class="card"><h3>Rotations (tour de rôle mensuel)</h3><p class="small muted">Chaque mois, une seule personne de la liste va sur la salle (une fois). Les autres membres n'y vont pas ce mois-là.</p><div id="rl"></div><button class="btn sm" id="rAdd">+ Ajouter une rotation</button></div>
   <div class="row"><span class="spacer"></span><button class="btn" id="rgCancel">Annuler les changements</button><button class="btn pri" id="rgSave">Enregistrer les règles</button></div>`;
-  const drawJ=()=>{$('jl').innerHTML=W.jours.map((j,i)=>`<div class="row" style="margin-bottom:6px"><select data-jw="${i}" style="width:auto">${[1,2,3,4,5,6,0].map(d=>`<option value="${d}" ${j.wd===d?'selected':''}>${JOURS[d]}</option>`).join('')}</select>
-    <select data-js="${i}" style="width:auto">${W.sites.map(s=>`<option ${j.site===s?'selected':''}>${s}</option>`).join('')}</select>
-    <label class="small">Ouvreurs <input type="number" data-jn="${i}" value="${j.nb}" style="width:60px"></label><label class="small">Durée (h) <input type="number" data-jd="${i}" value="${j.duree}" style="width:60px"></label><button class="btn sm dan" data-jx="${i}">✕</button></div>`).join('');
+  const sel=(attr,opts,v)=>`<select ${attr} style="width:auto">${opts.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
+  const drawS=()=>{$('sl').innerHTML=W.sites.map(s=>`<span class="sitechip">${esc(s)}<button data-sx="${esc(s)}" title="Supprimer la salle">✕</button></span>`).join('')||'<p class="small muted">Aucune salle.</p>';
+    $('sl').querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>{readAll();const s=b.dataset.sx;confirmDlg('Supprimer la salle '+esc(s),'Les sessions d\'ouverture de cette salle et ses rotations seront supprimées à l\'enregistrement des règles.',()=>{W.sites=W.sites.filter(x=>x!==s);W.jours=W.jours.filter(j=>j.site!==s);W.rotations=W.rotations.filter(r=>r.site!==s);W.ouvreurs.forEach(o=>delete o.sites[s]);drawAll();});});};
+  const drawJ=()=>{const jo=[1,2,3,4,5,6,0].map(d=>[d,JOURS[d]]);const so=W.sites.map(s=>[s,s]);
+    $('jl').innerHTML=W.jours.map((j,i)=>`<tr><td>${sel(`data-jw="${i}"`,jo,j.wd)}</td><td>${sel(`data-js="${i}"`,so,j.site)}</td><td class="n"><input type="number" min="1" data-jn="${i}" value="${j.nb}" style="width:64px"></td><td class="n"><input type="number" step="0.5" min="0" data-jd="${i}" value="${j.duree}" style="width:70px"></td><td class="n">${hfmt(j.nb*j.duree)}</td><td><button class="btn sm dan" data-jx="${i}">✕</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">Aucune session.</td></tr>';
+    const bes=W.jours.reduce((a,j)=>a+j.nb*j.duree,0),con=W.ouvreurs.reduce((a,o)=>a+(+o.hSem||0),0);
+    $('jTot').innerHTML=`Besoin : <b style="color:#fff">${hfmt(bes)}</b> / semaine · Contrats : <b style="color:#fff">${hfmt(con)}</b> / semaine${con?` · <span class="${con>=bes?'pos':'neg'}">${Math.round(bes/con*100)} % des contrats utilisés</span>`:''}`;
+    $('jl').querySelectorAll('input,select').forEach(x=>x.onchange=()=>{readJ();drawJ();});
     $('jl').querySelectorAll('[data-jx]').forEach(b=>b.onclick=()=>{readJ();W.jours.splice(+b.dataset.jx,1);drawJ();});};
-  const readJ=()=>{W.jours.forEach((j,i)=>{j.wd=+el.querySelector(`[data-jw="${i}"]`).value;j.site=el.querySelector(`[data-js="${i}"]`).value;j.nb=+el.querySelector(`[data-jn="${i}"]`).value;j.duree=+el.querySelector(`[data-jd="${i}"]`).value;});};
-  const drawO=()=>{$('ol').innerHTML=W.ouvreurs.map((o,i)=>`<div class="ouv-card"><div class="hd"><input type="color" data-oc="${i}" value="${o.couleur}"><input type="text" data-on="${i}" value="${esc(o.nom)}" style="max-width:200px"><span class="spacer"></span><button class="btn sm dan" data-ox="${i}">Retirer</button></div>
-    <div class="f-inline"><div class="field"><label>Contrat (h/sem)</label><input type="number" step="0.5" data-oh="${i}" value="${o.hSem}"></div><div class="field"><label>Max sessions / semaine</label><input type="number" data-om="${i}" value="${o.maxSem}"></div>
-    <div class="field"><label>Début contrat</label><input type="date" data-od="${i}" value="${o.debut||''}"></div><div class="field"><label>Fin contrat</label><input type="date" data-of="${i}" value="${o.fin||''}"></div></div>
-    <div class="sites-g" style="margin-top:6px"><span></span><span class="small muted">Autorisé</span><span class="small muted">Min / mois</span><span class="small muted">Max / mois</span>
-    ${W.sites.map(s=>{const x=o.sites[s]||{ok:false,min:0,max:''};return `<b>${s}</b><input type="checkbox" data-sok="${i}|${s}" ${x.ok?'checked':''}><input type="number" data-smin="${i}|${s}" value="${x.min||0}"><input type="number" data-smax="${i}|${s}" value="${x.max===''||x.max==null?'':x.max}" placeholder="∞">`;}).join('')}</div></div>`).join('');
-    $('ol').querySelectorAll('[data-ox]').forEach(b=>b.onclick=()=>{readO();const o=W.ouvreurs[+b.dataset.ox];confirmDlg('Retirer '+esc(o.nom),'Ses sessions planifiées resteront à son nom tant que tu ne recalcules pas. Pour un départ en cours d\'année, préfère renseigner une date de fin de contrat.',()=>{W.ouvreurs.splice(+b.dataset.ox,1);drawO();});});};
-  const readO=()=>{W.ouvreurs.forEach((o,i)=>{const g=a=>el.querySelector(`[${a}="${i}"]`);o.couleur=g('data-oc').value;o.nom=g('data-on').value;o.hSem=+g('data-oh').value;o.maxSem=+g('data-om').value;o.debut=g('data-od').value;o.fin=g('data-of').value;
-    W.sites.forEach(s=>{const q=a=>el.querySelector(`[${a}="${i}|${s}"]`);o.sites[s]={ok:q('data-sok').checked,min:+q('data-smin').value||0,max:q('data-smax').value===''?'':+q('data-smax').value};});});};
+  const readJ=()=>{W.jours.forEach((j,i)=>{const g=a=>el.querySelector(`[${a}="${i}"]`);if(!g('data-jw'))return;j.wd=+g('data-jw').value;j.site=g('data-js').value;j.nb=Math.max(1,+g('data-jn').value||1);j.duree=+g('data-jd').value||0;});};
+  const MODES=[['non','Interdit'],['oui','Autorisé'],['toutes','Toutes les sessions']];
+  const drawF=()=>{$('fh').innerHTML=`<tr><th>Ouvreur</th><th class="n">Max sessions / sem.</th>${W.sites.map(s=>`<th>${esc(s)}</th>`).join('')}</tr>`;
+    $('fl').innerHTML=W.ouvreurs.map((o,i)=>`<tr><td>${chip(o.id)}</td><td class="n"><input type="number" min="0" data-fms="${i}" value="${o.maxSem}" style="width:56px"></td>${W.sites.map(s=>{const x=o.sites[s]||{ok:false};const md=!x.ok?'non':x.fixe?'toutes':'oui';const v=y=>y===''||y==null?'':y;
+      return `<td>${sel(`data-fm="${i}|${s}"`,MODES,md)}<div class="fq ${md==='non'?'off':''}"><span>mois</span><input type="number" min="0" data-fmin="${i}|${s}" value="${x.min||0}">–<input type="number" min="0" data-fmax="${i}|${s}" value="${v(x.max)}" placeholder="∞"><span>sem. ≤</span><input type="number" min="0" data-fw="${i}|${s}" value="${v(x.wmax)}" placeholder="∞"></div></td>`;}).join('')}</tr>`).join('')||`<tr><td class="muted">Aucun ouvreur : ajoute-les dans l'onglet Ouvreurs.</td></tr>`;
+    $('fl').querySelectorAll('[data-fm]').forEach(x=>x.onchange=()=>{readF();drawF();});};
+  const readF=()=>{W.ouvreurs.forEach((o,i)=>{const g=a=>el.querySelector(`[data-fms="${i}"]`);if(!g())return;o.maxSem=+g().value||0;
+    W.sites.forEach(s=>{const q=a=>el.querySelector(`[${a}="${i}|${s}"]`);const md=q('data-fm').value;o.sites[s]={ok:md!=='non',fixe:md==='toutes',min:+q('data-fmin').value||0,max:q('data-fmax').value===''?'':+q('data-fmax').value,wmax:q('data-fw').value===''?'':+q('data-fw').value};});});};
   const drawR=()=>{$('rl').innerHTML=W.rotations.map((r,i)=>`<div class="ouv-card"><div class="row"><select data-rs="${i}" style="width:auto">${W.sites.map(s=>`<option ${r.site===s?'selected':''}>${s}</option>`).join('')}</select>
     <span class="small muted">Ordre (à partir de ${MOIS[+W.params.debut.slice(5,7)-1]}) :</span>${r.ordre.map((id,k)=>`<select data-ro="${i}|${k}" style="width:auto">${W.ouvreurs.map(o=>`<option value="${o.id}" ${o.id===id?'selected':''}>${esc(o.nom)}</option>`).join('')}</select>`).join('')}
     <button class="btn sm" data-rp="${i}">+</button><button class="btn sm" data-rm="${i}">−</button><span class="spacer"></span><button class="btn sm dan" data-rx="${i}">Supprimer</button></div></div>`).join('')||'<p class="small muted">Aucune rotation.</p>';
-    $('rl').querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{readR();W.rotations[+b.dataset.rp].ordre.push(W.ouvreurs[0].id);drawR();});
+    $('rl').querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>{readR();if(W.ouvreurs[0])W.rotations[+b.dataset.rp].ordre.push(W.ouvreurs[0].id);drawR();});
     $('rl').querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{readR();W.rotations[+b.dataset.rm].ordre.pop();drawR();});
     $('rl').querySelectorAll('[data-rx]').forEach(b=>b.onclick=()=>{readR();W.rotations.splice(+b.dataset.rx,1);drawR();});};
-  const readR=()=>{W.rotations.forEach((r,i)=>{r.site=el.querySelector(`[data-rs="${i}"]`).value;r.ordre=r.ordre.map((_,k)=>el.querySelector(`[data-ro="${i}|${k}"]`).value);});};
-  drawJ();drawR();
-  $('goO').onclick=e=>{e.preventDefault();VIEW='ouvreurs';render();};
-  $('jAdd').onclick=()=>{readJ();W.jours.push({wd:1,site:W.sites[0],nb:2,duree:8});drawJ();};
+  const readR=()=>{W.rotations.forEach((r,i)=>{const s=el.querySelector(`[data-rs="${i}"]`);if(!s)return;r.site=s.value;r.ordre=r.ordre.map((_,k)=>el.querySelector(`[data-ro="${i}|${k}"]`).value);});};
+  const readAll=()=>{readJ();readF();readR();};
+  const drawAll=()=>{drawS();drawJ();drawF();drawR();};
+  drawAll();
+  $('sAddS').onclick=()=>{readAll();const n=$('sNew').value.trim().toUpperCase();if(!n){toast('Indique le nom de la salle');return;}if(W.sites.includes(n)){toast('Cette salle existe déjà');return;}
+    W.sites.push(n);W.ouvreurs.forEach(o=>o.sites[n]={ok:true,min:0,max:'',wmax:'',fixe:false});$('sNew').value='';drawAll();};
+  $('jAdd').onclick=()=>{readJ();W.jours.push({wd:1,site:W.sites[0]||'BE1',nb:2,duree:8});drawJ();};
   $('rAdd').onclick=()=>{readR();W.rotations.push({site:W.sites[0],ordre:[],decalage:0});drawR();};
   $('pPgo').onclick=()=>{const np=$('pP').value.trim();if(!/^\d{4,8}$/.test(np)){toast('Le PIN doit contenir 4 à 8 chiffres');return;}
     confirmDlg('Changer le PIN',`Le nouveau PIN des ouvreurs sera <b>${np}</b>. Pense à le leur communiquer.`,async()=>{const h=await sha(np);
       Object.keys(ANS).forEach(y=>{const d=y===CUR?D:ANS[y];d.params.pinHash=h;d.params.pin=np;if(fbOK&&y!==CUR)fbdb.ref(DB_ROOT+'/annees/'+y+'/params').set(d.params);});
       if(fbOK)fbdb.ref(DB_ROOT+'/meta/pinHash').set(h);save();render();toast('PIN changé : '+np);});};
   $('rgCancel').onclick=()=>render();
-  $('rgSave').onclick=async()=>{readJ();readR();
-    W.params.annee=+$('pA').value;W.params.debut=$('pD').value;W.params.fin=$('pF').value;W.params.semaines=+$('pS').value;W.params.repartition=$('pR').value;W.params.congesSem=+$('pC').value;
-    const joursChg=JSON.stringify(W.jours)!==JSON.stringify(D.jours)||W.params.debut!==D.params.debut||W.params.fin!==D.params.fin;
-    snapshot('Avant modification des règles');D.params=W.params;D.jours=W.jours;D.ouvreurs=W.ouvreurs;D.rotations=W.rotations;
+  $('rgSave').onclick=async()=>{readAll();
+    if(!W.sites.length){toast('Il faut au moins une salle');return;}
+    W.params.debut=$('pD').value;W.params.fin=$('pF').value;W.params.semaines=+$('pS').value||52;W.params.repartition=$('pR').value;W.params.congesSem=+$('pC').value;
+    const joursChg=JSON.stringify(W.jours)!==JSON.stringify(D.jours)||W.params.debut!==D.params.debut||W.params.fin!==D.params.fin||JSON.stringify(W.sites)!==JSON.stringify(D.sites);
+    snapshot('Avant modification des règles');D.params=W.params;D.jours=W.jours;D.sites=W.sites;D.ouvreurs=W.ouvreurs;D.rotations=W.rotations;
     if(joursChg)construireSessions(D);
     save();render();
+    const vides=D.sessions.filter(s=>s.date>=todayStr()&&s.slots.some(x=>!x.ouv)).length;
     const n=verifier(D).filter(a=>a.niv==='err').length;
-    if(n)confirmDlg('Règles enregistrées',`Le planning actuel compte ${n} alerte(s) avec les nouvelles règles. Veux-tu recalculer une partie de l'année ? Tu verras un aperçu avant de valider.`,()=>recalcDialog());
+    if(n||vides)confirmDlg('Règles enregistrées',`${vides?vides+' session(s) à venir ont des postes vides. ':''}${n?`Le planning compte ${n} alerte(s) avec les nouvelles règles. `:''}Veux-tu recalculer une partie de l'année ? Tu verras un aperçu avant de valider.`,()=>recalcDialog());
     else toast('Règles enregistrées');
   };
 }
@@ -1168,36 +1276,86 @@ function traiterSig(sid){
   }
   // absence / non faite : remplacement par session
   const S=(g.sessions||[]).map(id=>D.sessions.find(x=>x.id===id)).filter(Boolean);
-  const choix={};S.forEach(s=>choix[s.id]={mode:'remp',cand:null,trait:'',note:''});
+  remplacerDialog({titre:`${SIG_T[g.type]} — ${esc((ouvById(D,g.ouv)||{}).nom)}`,ouv:g.ouv,sessions:S,message:g.message,raison:SIG_T[g.type],reponse:true,
+    onApply:rep=>{g.statut='traite';g.reponse=rep;putSig(sid,g);}});
+}
+/* Remplacements : pour chaque session, choisir un remplaçant, ou session faite sans lui, ou non faite */
+function remplacerDialog(opt){
+  const {ouv,sessions:S}=opt;
+  const choix={};
+  S.forEach(s=>{const tmp=clone(D);const t=tmp.sessions.find(x=>x.id===s.id);t.slots.forEach(sl=>{if(sl.ouv===ouv)sl.ouv=null;});const best=proposer(tmp,s.id,ouv).find(p=>p.ok);
+    choix[s.id]={mode:'remp',cand:best?best.id:null,trait:best?best.trait:'',note:''};});
   const draw=(m,close)=>{
-    m.innerHTML=`<h3>${SIG_T[g.type]} — ${esc((ouvById(D,g.ouv)||{}).nom)}</h3>${g.message?`<p class="small muted">« ${esc(g.message)} »</p>`:''}
-    ${S.map(s=>{const c=choix[s.id];const tmp=clone(D);const t=tmp.sessions.find(x=>x.id===s.id);t.slots.forEach(sl=>{if(sl.ouv===g.ouv)sl.ouv=null;});const P=proposer(tmp,s.id,g.ouv).slice(0,6);
+    m.innerHTML=`<h3>${opt.titre}</h3>${opt.message?`<p class="small muted">« ${esc(opt.message)} »</p>`:''}${opt.intro?`<p class="small muted">${opt.intro}</p>`:''}
+    ${S.length?'':'<p class="muted">Aucune session à remplacer.</p>'}
+    ${S.map(s=>{const c=choix[s.id];const tmp=clone(D);const t=tmp.sessions.find(x=>x.id===s.id);t.slots.forEach(sl=>{if(sl.ouv===ouv)sl.ouv=null;});const P=proposer(tmp,s.id,ouv).slice(0,6);
       return `<div class="slot"><b>${JOURS[wd(s.date)]} ${frD(s.date)} · ${s.site}</b> <span class="small muted">${s.date<todayStr()?'(passée)':'(à venir)'}</span>
       <div class="row" style="margin:8px 0"><label class="opt"><input type="radio" name="m_${s.id}" value="remp" ${c.mode==='remp'?'checked':''}> Remplacer</label><label class="opt"><input type="radio" name="m_${s.id}" value="absent" ${c.mode==='absent'?'checked':''}> Session faite sans lui/elle</label><label class="opt"><input type="radio" name="m_${s.id}" value="nonfaite" ${c.mode==='nonfaite'?'checked':''}> Session non faite</label></div>
       ${c.mode==='remp'?P.map(p=>`<div class="cand ${c.cand===p.id?'sel':''}" data-s="${s.id}" data-c="${p.id}" data-tr="${p.trait}">${chip(p.id)}<div class="info">${p.ok?'<span class="tag ok">compatible</span>':'<span class="tag ko">'+esc(p.pb.join(' · '))+'</span>'} · dues ${hfmt(p.dues)}</div></div>`).join('')+`
         <div class="row"><div class="field" style="flex:1"><label>Heures du remplaçant</label><select data-tr2="${s.id}">${traitOptions(c.trait)}</select></div><div class="field" style="flex:1"><label>Annotation</label><input type="text" data-nt="${s.id}" value="${esc(c.note)}" placeholder="ex. majoration 25 %"></div></div>`:''}
       </div>`;}).join('')}
-    <div class="field"><label>Réponse à l'ouvreur</label><input type="text" id="rp" value="Pris en compte"></div>
-    <div class="foot"><button class="btn" data-x>Fermer</button><button class="btn pri" data-ok>Appliquer</button></div>`;
+    ${opt.reponse?`<div class="field"><label>Réponse à l'ouvreur</label><input type="text" id="rp" value="Pris en compte"></div>`:''}
+    <div class="foot"><button class="btn" data-x>Fermer</button>${S.length?'<button class="btn pri" data-ok>Appliquer</button>':''}</div>`;
     m.querySelector('[data-x]').onclick=close;
     S.forEach(s=>m.querySelectorAll(`[name="m_${s.id}"]`).forEach(r=>r.onchange=()=>{rd();choix[s.id].mode=r.value;draw(m,close);}));
     m.querySelectorAll('.cand').forEach(c=>c.onclick=()=>{rd();const x=choix[c.dataset.s];x.cand=c.dataset.c;x.trait=c.dataset.tr;draw(m,close);});
     function rd(){S.forEach(s=>{const a=m.querySelector(`[data-tr2="${s.id}"]`),b=m.querySelector(`[data-nt="${s.id}"]`);if(a)choix[s.id].trait=a.value;if(b)choix[s.id].note=b.value;});}
-    m.querySelector('[data-ok]').onclick=()=>{rd();
+    const ok=m.querySelector('[data-ok]');if(ok)ok.onclick=()=>{rd();
       if(S.some(s=>choix[s.id].mode==='remp'&&!choix[s.id].cand)){toast('Choisis un remplaçant pour chaque session');return;}
-      snapshot('Avant traitement signalement '+(ouvById(D,g.ouv)||{}).nom);
+      snapshot('Avant remplacements '+(ouvById(D,ouv)||{}).nom);
       S.forEach(s=>{const c=choix[s.id];
         if(c.mode==='nonfaite'){s.statut='nonfaite';return;}
-        s.slots.forEach(sl=>{if(sl.ouv!==g.ouv)return;
-          if(c.mode==='absent'){sl.absent=true;sl.note=SIG_T[g.type];}
-          else {sl.remplace=g.ouv;sl.ouv=c.cand;sl.trait=c.trait;sl.note=c.note||('Remplace '+(ouvById(D,g.ouv)||{}).nom);sl.absent=false;}
+        s.slots.forEach(sl=>{if(sl.ouv!==ouv)return;
+          if(c.mode==='absent'){sl.absent=true;sl.note=opt.raison||'Absent';}
+          else {sl.remplace=ouv;sl.ouv=c.cand;sl.trait=c.trait;sl.note=c.note||('Remplace '+(ouvById(D,ouv)||{}).nom);sl.absent=false;}
         });});
-      save();g.statut='traite';g.reponse=m.querySelector('#rp').value;putSig(sid,g);close();render();
+      save();const rp=m.querySelector('#rp');if(opt.onApply)opt.onApply(rp?rp.value:'');close();render();
       const first=S.map(s=>s.date).sort()[0];
-      confirmDlg('Appliqué','Veux-tu aussi recalculer le reste de l\'année pour rééquilibrer les heures ? Tu verras un aperçu avant de valider.',()=>recalcDialog(first>todayStr()?first:todayStr()));
+      confirmDlg('Remplacements appliqués','Veux-tu aussi recalculer le reste de l\'année pour rééquilibrer les heures ? Tu verras un aperçu avant de valider.',()=>recalcDialog(first>todayStr()?first:todayStr()));
     };
   };
   modal('',(m,close)=>draw(m,close));
+}
+function sessionsCongé(c){return D.sessions.filter(s=>s.date>=c.du&&s.date<=c.au&&s.slots.some(x=>x.ouv===c.ouv&&!x.absent));}
+function remplacerConge(c){const o=ouvById(D,c.ouv)||{};
+  remplacerDialog({titre:`Remplacements — congé de ${esc(o.nom||'')}`,intro:`Du ${frD(c.du)} au ${frD(c.au)}. Les remplaçants compatibles sont présélectionnés : vérifie et ajuste.`,ouv:c.ouv,sessions:sessionsCongé(c),raison:'Congé'});}
+
+/* ═══════════════ ÉCHANGE DE SESSIONS ═══════════════ */
+function echangeDialog(sessA,ouvA){
+  const st={a:ouvA||'',sa:sessA||'',b:''};const today=todayStr();
+  const lab=s=>`${JOURS_C[wd(s.date)]} ${frD(s.date)} · ${s.site}`;
+  const draw=(m,close)=>{
+    const sA=D.sessions.find(x=>x.id===st.sa);
+    const listA=st.a?mesSessions(st.a).filter(s=>s.date>=today||s.id===st.sa):[];
+    let cands='';
+    if(sA&&st.b){
+      const base=new Set(verifier(D).map(x=>x.t));
+      const L=mesSessions(st.b).filter(s=>s.id!==sA.id&&!s.slots.some(x=>x.ouv===st.a&&!x.absent)&&!sA.slots.some(x=>x.ouv===st.b&&!x.absent)&&Math.abs(daysBetween(sA.date,s.date))<=42);
+      cands=L.length?L.map(s=>{const T=clone(D);faireEchange(T,sA.id,st.a,s.id,st.b);const nv=verifier(T).filter(x=>x.niv==='err'&&!base.has(x.t));
+        return `<div class="cand" data-sb="${s.id}">${chip(st.b)} <b>${lab(s)}</b><div class="info">${nv.length?`<span class="tag ko">${esc(nv[0].t)}${nv.length>1?` (+${nv.length-1})`:''}</span>`:'<span class="tag ok">compatible</span>'}</div></div>`;}).join('')
+        :'<p class="small muted">Aucune session de cette personne dans les 6 semaines autour.</p>';
+    }
+    m.innerHTML=`<h3>Échanger deux sessions</h3><p class="small muted" style="margin-top:0">L'ouvreur A prend une session de l'ouvreur B, et B prend la session de A.</p>
+    <div class="f-inline"><div class="field"><label>Ouvreur A</label><select id="eA"><option value="">— Choisir —</option>${D.ouvreurs.map(o=>`<option value="${o.id}" ${st.a===o.id?'selected':''}>${esc(nomComplet(o))}</option>`).join('')}</select></div>
+    <div class="field"><label>Session de A à céder</label><select id="eSA"><option value="">— Choisir —</option>${listA.map(s=>`<option value="${s.id}" ${st.sa===s.id?'selected':''}>${lab(s)}</option>`).join('')}</select></div>
+    <div class="field"><label>Ouvreur B</label><select id="eB"><option value="">— Choisir —</option>${D.ouvreurs.filter(o=>o.id!==st.a).map(o=>`<option value="${o.id}" ${st.b===o.id?'selected':''}>${esc(nomComplet(o))}</option>`).join('')}</select></div></div>
+    ${sA&&st.b?`<p class="small" style="margin:12px 0 6px"><b>Choisis la session de ${esc((ouvById(D,st.b)||{}).nom)} que ${esc((ouvById(D,st.a)||{}).nom)} prendra :</b></p>${cands}`:''}
+    <div class="foot"><button class="btn" data-x>Fermer</button></div>`;
+    m.querySelector('[data-x]').onclick=close;
+    m.querySelector('#eA').onchange=e=>{st.a=e.target.value;st.sa='';st.b=st.b===st.a?'':st.b;draw(m,close);};
+    m.querySelector('#eSA').onchange=e=>{st.sa=e.target.value;draw(m,close);};
+    m.querySelector('#eB').onchange=e=>{st.b=e.target.value;draw(m,close);};
+    m.querySelectorAll('[data-sb]').forEach(c=>c.onclick=()=>{const sB=D.sessions.find(x=>x.id===c.dataset.sb);const nA=(ouvById(D,st.a)||{}).nom,nB=(ouvById(D,st.b)||{}).nom;
+      confirmDlg('Confirmer l\'échange',`<b>${esc(nB)}</b> fera le ${lab(sA)} à la place de ${esc(nA)}, et <b>${esc(nA)}</b> fera le ${lab(sB)} à la place de ${esc(nB)}.`,()=>{
+        snapshot(`Avant échange ${nA} ⇄ ${nB}`);faireEchange(D,sA.id,st.a,sB.id,st.b);save();close();render();toast('Échange enregistré');});});
+  };
+  modal('',(m,close)=>draw(m,close));
+}
+function faireEchange(N,idA,a,idB,b){
+  const sA=N.sessions.find(x=>x.id===idA),sB=N.sessions.find(x=>x.id===idB);
+  const nA=(ouvById(N,a)||{}).nom,nB=(ouvById(N,b)||{}).nom;
+  sA.slots.forEach(sl=>{if(sl.ouv===a&&!sl.absent){sl.ouv=b;sl.remplace=a;sl.note='Échange avec '+nA;}});
+  sB.slots.forEach(sl=>{if(sl.ouv===b&&!sl.absent){sl.ouv=a;sl.remplace=b;sl.note='Échange avec '+nB;}});
 }
 
 /* ═══════════════ VUES OUVREUR ═══════════════ */
