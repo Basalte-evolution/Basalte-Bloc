@@ -178,7 +178,18 @@ table.t tr.tot td{font-weight:700;border-top:2px solid var(--line)}
 .sites-g input{padding:6px}
 .sg6{display:grid;grid-template-columns:56px repeat(5,minmax(62px,1fr));gap:6px;align-items:center;font-size:12.5px}
 .sg6 input[type=number]{padding:6px}.sg6 .hd{font-size:11px;color:var(--mut);line-height:1.2}
-.fq-t td{vertical-align:top;white-space:normal}.fq-t select{padding:5px 6px;font-size:12.5px}
+.fhelp{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rs);padding:10px 12px;font-size:12.5px;color:var(--mut);display:grid;gap:6px;margin-bottom:12px}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;border:1px solid var(--line)}.pill.no{color:var(--dim)}.pill.ok{color:#111;background:var(--cyan);border-color:var(--cyan)}.pill.all{color:#111;background:var(--amb);border-color:var(--amb)}
+.fo{border:1px solid var(--line);border-left:4px solid var(--c);border-radius:var(--r);padding:10px 12px;margin-bottom:10px;background:var(--bg2)}
+.fo-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}.fo-t td{vertical-align:middle}.fo-t td.small{white-space:normal;min-width:180px}
+.fo-t input{width:86px;padding:5px 7px;text-align:right}
+.seg.sm button{padding:4px 10px;font-size:12px}.seg button.on.non{background:var(--line);color:#fff}.seg button.on.toutes{background:var(--amb);color:#111}
+.fq-t td{vertical-align:top;white-space:normal}
+@media(max-width:600px){.fo .tw{overflow:visible}table.fo-t thead{display:none}table.fo-t,table.fo-t tbody{display:block}
+table.fo-t tr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
+table.fo-t td{display:block;border:none;padding:0;white-space:normal}table.fo-t td:first-child{grid-column:1/2;align-self:center}table.fo-t td:nth-child(2){grid-column:2/4}
+table.fo-t td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);text-align:left;margin-bottom:3px}table.fo-t td.n{text-align:left}
+table.fo-t td input{width:100%}table.fo-t td.nolim{display:none}table.fo-t td:last-child{grid-column:1/4;min-width:0}}.fq-t select{padding:5px 6px;font-size:12.5px}
 .fq{display:flex;gap:6px;align-items:center;margin-top:5px;font-size:11.5px;color:var(--mut);flex-wrap:wrap}
 .fq input{width:46px;padding:4px 5px;font-size:12px}.fq.off{opacity:.35;pointer-events:none}
 .ht td{white-space:nowrap}.ht td.c{text-align:center}.ht .hv{font-weight:700}.ht .ec{display:block;font-size:11px}
@@ -1190,8 +1201,10 @@ function vRegles(el){
   <div class="card"><h3>Sessions d'ouverture</h3><p class="small muted" style="margin-top:0">Chaque ligne crée une session toutes les semaines : jour, salle, nombre d'ouvreurs et durée.</p>
     <div class="tw"><table class="t"><thead><tr><th>Jour</th><th>Salle</th><th class="n">Ouvreurs</th><th class="n">Durée (h)</th><th class="n">Heures / semaine</th><th></th></tr></thead><tbody id="jl"></tbody></table></div>
     <div class="row" style="margin-top:8px"><button class="btn sm" id="jAdd">+ Ajouter une session</button><span class="spacer"></span><span class="small muted" id="jTot"></span></div></div>
-  <div class="card"><h3>Fréquences par salle</h3><p class="small muted" style="margin-top:0">Pour chaque ouvreur et chaque salle : interdit, autorisé ou « toutes les sessions » (prioritaire), puis le nombre de passages par mois (min – max) et par semaine (max). Vide = pas de limite.</p>
-    <div class="tw"><table class="t fq-t"><thead id="fh"></thead><tbody id="fl"></tbody></table></div></div>
+  <div class="card"><h3>Fréquences par salle</h3>
+    <div class="fhelp"><div><b>Accès</b> — <span class="pill no">Interdit</span> ne va jamais dans la salle · <span class="pill ok">Autorisé</span> peut y aller, dans les limites indiquées · <span class="pill all">Toutes</span> prioritaire sur chaque session de la salle</div>
+    <div><b>Limites</b> — nombre de passages dans la salle. Laisse la case <b>vide</b> pour « pas de limite ». Exemple : max par mois = 1 → au plus une fois par mois.</div></div>
+    <div id="fl"></div></div>
   <div class="card"><h3>Rotations (tour de rôle mensuel)</h3><p class="small muted">Chaque mois, une seule personne de la liste va sur la salle (une fois). Les autres membres n'y vont pas ce mois-là.</p><div id="rl"></div><button class="btn sm" id="rAdd">+ Ajouter une rotation</button></div>
   <div class="row"><span class="spacer"></span><button class="btn" id="rgCancel">Annuler les changements</button><button class="btn pri" id="rgSave">Enregistrer les règles</button></div>`;
   const sel=(attr,opts,v)=>`<select ${attr} style="width:auto">${opts.map(([k,l])=>`<option value="${k}" ${String(k)===String(v)?'selected':''}>${l}</option>`).join('')}</select>`;
@@ -1204,13 +1217,29 @@ function vRegles(el){
     $('jl').querySelectorAll('input,select').forEach(x=>x.onchange=()=>{readJ();drawJ();});
     $('jl').querySelectorAll('[data-jx]').forEach(b=>b.onclick=()=>{readJ();W.jours.splice(+b.dataset.jx,1);drawJ();});};
   const readJ=()=>{W.jours.forEach((j,i)=>{const g=a=>el.querySelector(`[${a}="${i}"]`);if(!g('data-jw'))return;j.wd=+g('data-jw').value;j.site=g('data-js').value;j.nb=Math.max(1,+g('data-jn').value||1);j.duree=+g('data-jd').value||0;});};
-  const MODES=[['non','Interdit'],['oui','Autorisé'],['toutes','Toutes les sessions']];
-  const drawF=()=>{$('fh').innerHTML=`<tr><th>Ouvreur</th><th class="n">Max sessions / sem.</th>${W.sites.map(s=>`<th>${esc(s)}</th>`).join('')}</tr>`;
-    $('fl').innerHTML=W.ouvreurs.map((o,i)=>`<tr><td>${chip(o.id)}</td><td class="n"><input type="number" min="0" data-fms="${i}" value="${o.maxSem}" style="width:56px"></td>${W.sites.map(s=>{const x=o.sites[s]||{ok:false};const md=!x.ok?'non':x.fixe?'toutes':'oui';const v=y=>y===''||y==null?'':y;
-      return `<td>${sel(`data-fm="${i}|${s}"`,MODES,md)}<div class="fq ${md==='non'?'off':''}"><span>mois</span><input type="number" min="0" data-fmin="${i}|${s}" value="${x.min||0}">–<input type="number" min="0" data-fmax="${i}|${s}" value="${v(x.max)}" placeholder="∞"><span>sem. ≤</span><input type="number" min="0" data-fw="${i}|${s}" value="${v(x.wmax)}" placeholder="∞"></div></td>`;}).join('')}</tr>`).join('')||`<tr><td class="muted">Aucun ouvreur : ajoute-les dans l'onglet Ouvreurs.</td></tr>`;
-    $('fl').querySelectorAll('[data-fm]').forEach(x=>x.onchange=()=>{readF();drawF();});};
-  const readF=()=>{W.ouvreurs.forEach((o,i)=>{const g=a=>el.querySelector(`[data-fms="${i}"]`);if(!g())return;o.maxSem=+g().value||0;
-    W.sites.forEach(s=>{const q=a=>el.querySelector(`[${a}="${i}|${s}"]`);const md=q('data-fm').value;o.sites[s]={ok:md!=='non',fixe:md==='toutes',min:+q('data-fmin').value||0,max:q('data-fmax').value===''?'':+q('data-fmax').value,wmax:q('data-fw').value===''?'':+q('data-fw').value};});});};
+  const accesDe=x=>!x||!x.ok?'non':x.fixe?'toutes':'oui';
+  const resume=(o,s,x)=>{const a=accesDe(x);if(a==='non')return 'Ne va jamais en '+s;if(a==='toutes')return 'Sur toutes les sessions de '+s;
+    const v=y=>y===''||y==null?null:+y;const mi=+x.min||0,ma=v(x.max),w=v(x.wmax);const P=[];
+    if(ma!=null&&mi===ma)P.push(`exactement ${mi} fois par mois`);else{if(mi)P.push(`au moins ${mi} fois par mois`);if(ma!=null)P.push(`au plus ${ma} fois par mois`);}
+    if(w!=null)P.push(`au plus ${w} fois par semaine`);
+    const rot=W.rotations.find(r=>r.site===s&&r.ordre.includes(o.id));
+    return (P.length?P.join(', '):'Sans limite')+(rot?` · <span style="color:var(--cyan)">en rotation : 1 mois sur ${rot.ordre.length}</span>`:'');};
+  const drawF=()=>{
+    $('fl').innerHTML=W.ouvreurs.map((o,i)=>`<div class="fo" style="--c:${o.couleur}">
+      <div class="fo-h">${chip(o.id)}<span class="small muted">${o.hSem?hfmt(o.hSem)+' / semaine':'renfort'}</span><span class="spacer"></span>
+        <label class="small" style="display:flex;align-items:center;gap:8px">Sessions maximum par semaine <input type="number" min="0" data-fms="${i}" value="${o.maxSem}" style="width:64px"></label></div>
+      <div class="tw"><table class="t fo-t"><thead><tr><th>Salle</th><th>Accès</th><th class="n">Min. par mois</th><th class="n">Max. par mois</th><th class="n">Max. par semaine</th><th>Résumé</th></tr></thead><tbody>
+      ${W.sites.map(s=>{const x=o.sites[s]||{ok:false};const a=accesDe(x);const v=y=>y===''||y==null?'':y;const lim=a==='oui';
+        return `<tr><td><b>${esc(s)}</b></td><td><div class="seg sm">${[['non','Interdit'],['oui','Autorisé'],['toutes','Toutes']].map(([k,l])=>`<button type="button" class="${a===k?'on '+k:''}" data-fa="${i}|${s}|${k}">${l}</button>`).join('')}</div></td>
+        ${lim?`<td class="n" data-l="Min. / mois"><input type="number" min="0" data-fmin="${i}|${s}" value="${x.min||''}" placeholder="0"></td><td class="n" data-l="Max. / mois"><input type="number" min="0" data-fmax="${i}|${s}" value="${v(x.max)}" placeholder="illimité"></td><td class="n" data-l="Max. / semaine"><input type="number" min="0" data-fw="${i}|${s}" value="${v(x.wmax)}" placeholder="illimité"></td>`
+          :`<td class="n dim nolim">—</td><td class="n dim nolim">—</td><td class="n dim nolim">—</td>`}
+        <td class="small ${a==='non'?'dim':''}">${resume(o,s,x)}</td></tr>`;}).join('')}
+      </tbody></table></div></div>`).join('')||`<p class="muted">Aucun ouvreur : ajoute-les dans l'onglet Ouvreurs.</p>`;
+    $('fl').querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{readF();const [i,s,k]=b.dataset.fa.split('|');const o=W.ouvreurs[+i];const x=o.sites[s]||(o.sites[s]={min:0,max:'',wmax:''});x.ok=k!=='non';x.fixe=k==='toutes';drawF();});
+    $('fl').querySelectorAll('input').forEach(x=>x.onchange=()=>{readF();drawF();});};
+  const readF=()=>{W.ouvreurs.forEach((o,i)=>{const m=el.querySelector(`[data-fms="${i}"]`);if(!m)return;o.maxSem=+m.value||0;
+    W.sites.forEach(s=>{const x=o.sites[s]||(o.sites[s]={ok:false,fixe:false,min:0,max:'',wmax:''});const q=a=>el.querySelector(`[${a}="${i}|${s}"]`);
+      if(q('data-fmin')){x.min=+q('data-fmin').value||0;x.max=q('data-fmax').value===''?'':+q('data-fmax').value;x.wmax=q('data-fw').value===''?'':+q('data-fw').value;}});});};
   const drawR=()=>{$('rl').innerHTML=W.rotations.map((r,i)=>`<div class="ouv-card"><div class="row"><select data-rs="${i}" style="width:auto">${W.sites.map(s=>`<option ${r.site===s?'selected':''}>${s}</option>`).join('')}</select>
     <span class="small muted">Ordre (à partir de ${MOIS[+W.params.debut.slice(5,7)-1]}) :</span>${r.ordre.map((id,k)=>`<select data-ro="${i}|${k}" style="width:auto">${W.ouvreurs.map(o=>`<option value="${o.id}" ${o.id===id?'selected':''}>${esc(o.nom)}</option>`).join('')}</select>`).join('')}
     <button class="btn sm" data-rp="${i}">+</button><button class="btn sm" data-rm="${i}">−</button><span class="spacer"></span><button class="btn sm dan" data-rx="${i}">Supprimer</button></div></div>`).join('')||'<p class="small muted">Aucune rotation.</p>';
