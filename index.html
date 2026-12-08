@@ -638,7 +638,9 @@ function generer(D,depuis,opts){
   for(let e=0;e<essais;e++){const r=unEssai(e===0?0:(2+e%6*3));if(!best||r.cout<best.cout)best=r;}
   const N=clone(D);const map={};N.sessions.forEach(s=>map[s.id]=s);
   libres.forEach((s,i)=>{const t=map[s.id];t.slots=best.res[i].map(id=>({ouv:id,trait:'',note:''}));while(t.slots.length<t.nb)t.slots.push({ouv:null,trait:'',note:''});});
-  const vides=reparer(N,libSet);fixerInit(N);
+  const vides=reparer(N,libSet);
+  if(opts.nouvelleRef)N.sessions.forEach(s=>{if(libSet.has(s.id))s.init=ouvsActifs(s);});
+  fixerInit(N);
   return {D:N,vides,besoin,capTot,cible};
 }
 
@@ -1045,7 +1047,7 @@ function recalcDialog(depuisDef,raison,modeDef){
     m.querySelector('[data-x]').onclick=close;
     if(modeDef)m.querySelector('#rcM').value=modeDef;
     m.querySelector('[data-ok]').onclick=()=>{const d=m.querySelector('#rcD').value,f=m.querySelector('#rcF').value;if(!d||!f||f<d){toast('Dates invalides');return;}const rp=m.querySelector('#rcR').value;if(rp!=='actuelle')D.params.repartition=rp;m.querySelector('[data-ok]').textContent='Calcul…';
-      const mo=m.querySelector('#rcM').value;setTimeout(()=>{const r=mo==='trous'?combler(D,d,f):generer(D,d,{garder:mo==='reeq',repartition:rp,jusqua:f});r.jusqua=f;close();apercu(r,d);},30);};
+      const mo=m.querySelector('#rcM').value;setTimeout(()=>{const r=mo==='trous'?combler(D,d,f):generer(D,d,{garder:mo==='reeq',repartition:rp,jusqua:f,nouvelleRef:true});r.jusqua=f;close();apercu(r,d);},30);};
   });
 }
 function apercu(r,depuis){
@@ -1060,7 +1062,7 @@ function apercu(r,depuis){
     <p class="small muted">En acceptant, l'état actuel est sauvegardé dans « Versions » : tu pourras revenir en arrière.</p>
     <div class="foot"><button class="btn" data-x>Refuser</button><button class="btn pri" data-ok>Accepter le recalcul</button></div>`,(m,close)=>{
     m.querySelector('[data-x]').onclick=close;
-    m.querySelector('[data-ok]').onclick=()=>{snapshot(`Avant recalcul du ${frD(depuis)} au ${frD(r.jusqua||D.params.fin)}`);D=r.D;save();close();render();toast('Planning recalculé');};
+    m.querySelector('[data-ok]').onclick=()=>{snapshot(`Avant recalcul du ${frD(depuis)} au ${frD(r.jusqua||D.params.fin)}`);D=r.D;D.params.sansSeed=true;save();close();render();toast('Planning recalculé');};
   });
 }
 
