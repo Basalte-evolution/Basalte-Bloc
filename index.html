@@ -1049,6 +1049,23 @@ function heuresRecap(D,mode){
     const f=(daysBetween(du,au)+1)/(daysBetween(p.du,p.au)+1);return (mode==='mois'?hMois(D,o):o.hSem)*f;};
   return {per,acc,cible};
 }
+function besoinsCard(){
+  const sem=D.params.semaines||52;const J=[...D.jours].sort((a,b)=>((a.wd+6)%7)-((b.wd+6)%7));
+  const reel=j=>D.sessions.filter(s=>s.site===j.site&&wd(s.date)===j.wd&&s.statut!=='annulee');
+  const L=J.map(j=>{const h=j.nb*j.duree;const R=reel(j);return {lbl:`${JOURS[j.wd]} · ${j.site}`,det:`${j.nb} ouvreur${j.nb>1?'s':''} × ${hfmt(j.duree)}`,w:h,m:h*sem/12,y:h*sem,n:R.length,yr:R.reduce((a,s)=>a+s.nb*s.duree,0)};});
+  const T={w:0,m:0,y:0,n:0,yr:0};L.forEach(x=>{['w','m','y','n','yr'].forEach(k=>T[k]+=x[k]);});
+  const cw=D.ouvreurs.reduce((a,o)=>a+(+o.hSem||0),0);const C={w:cw,m:cw*sem/12,y:cw*sem};
+  const ec=k=>{const e=C[k]-T[k];return Math.abs(e)<0.01?'<span class="pos">✓ équilibre</span>':e>0?`<span class="warn">+${hfmt(e)} en trop</span>`:`<span class="neg">−${hfmt(-e)} manquantes</span>`;};
+  return `<div class="card"><div class="row" style="margin-bottom:6px"><h3 style="margin:0">Besoins en heures</h3><span class="spacer"></span><button class="btn sm" id="goSess">Modifier les sessions</button></div>
+  <p class="small muted" style="margin-top:0">Calculé d'après l'onglet <b>Sessions</b> : ${D.jours.length} session(s) par semaine. Mois annualisé = semaine × ${sem} ÷ 12 ; année = semaine × ${sem}.</p>
+  <div class="tw"><table class="t"><thead><tr><th>Session</th><th>Détail</th><th class="n">Par semaine</th><th class="n">Par mois</th><th class="n">Par an</th><th class="n">Calendrier ${D.params.annee}</th></tr></thead><tbody>
+  ${L.map(x=>`<tr><td><b>${x.lbl}</b></td><td class="small muted">${x.det}</td><td class="n">${hfmt(x.w)}</td><td class="n">${hfmt(x.m)}</td><td class="n">${hfmt(x.y)}</td><td class="n small">${x.n} sessions · ${hfmt(x.yr)}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">Aucune session configurée.</td></tr>'}
+  <tr class="tot"><td>Besoin total</td><td></td><td class="n">${hfmt(T.w)}</td><td class="n">${hfmt(T.m)}</td><td class="n">${hfmt(T.y)}</td><td class="n small">${T.n} sessions · ${hfmt(T.yr)}</td></tr>
+  <tr><td>Contrats des ouvreurs</td><td class="small muted">${D.ouvreurs.filter(o=>o.hSem).length} ouvreur(s)</td><td class="n">${hfmt(C.w)}</td><td class="n">${hfmt(C.m)}</td><td class="n">${hfmt(C.y)}</td><td></td></tr>
+  <tr><td>Écart</td><td></td><td class="n">${ec('w')}</td><td class="n">${ec('m')}</td><td class="n">${ec('y')}</td><td></td></tr>
+  </tbody></table></div>
+  <p class="small dim">« Calendrier » : sessions réellement présentes dans l'année ${D.params.annee} (certaines années comptent 53 lundis ou vendredis), hors sessions annulées.</p></div>`;
+}
 function vHeures(el){
   const today=todayStr();const R=heuresRecap(D,HMODE);const B=bilan(D,today);
   const O=D.ouvreurs.filter(o=>!HFILTRE||o.id===HFILTRE);
@@ -1071,12 +1088,14 @@ function vHeures(el){
     <div class="seg"><button data-hm="semaine" class="${HMODE==='semaine'?'on':''}">Par semaine</button><button data-hm="mois" class="${HMODE==='mois'?'on':''}">Par mois</button></div>
     <select id="hF" style="width:auto"><option value="">Tous les ouvreurs</option>${D.ouvreurs.map(o=>`<option value="${o.id}" ${HFILTRE===o.id?'selected':''}>${esc(nomComplet(o))}</option>`).join('')}</select>
     <button class="btn sm" id="hCsv">Exporter (CSV)</button></div>
+  ${besoinsCard()}
   <div class="card"><h3 style="margin-top:0">Récapitulatif ${D.params.annee}</h3><div class="tw"><table class="t"><thead><tr><th></th>${O.map(o=>`<th class="n">${chip(o.id)}</th>`).join('')}</tr></thead><tbody>
     <tr><td class="muted">Contrat</td>${O.map(o=>`<td class="n small">${o.hSem?`${hfmt(o.hSem)}/sem · ${hfmt(hMois(D,o))}/mois`:'renfort'}</td>`).join('')}</tr>
     ${lignes.map(([l,fn])=>`<tr><td>${l}</td>${O.map(o=>`<td class="n">${fn(o)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="small dim">Heures dues = contrat annuel − heures planifiées au titre du contrat. Les heures sup payées, la récupération et « autre » sont comptées à part. « Écart à ce jour » compare les heures déjà faites au contrat au prorata des jours écoulés.</p></div>
   <div class="card"><h3 style="margin-top:0">${HMODE==='mois'?'Par mois':'Par semaine'}</h3><div class="tw"><table class="t ht"><thead><tr><th>${HMODE==='mois'?'Mois':'Semaine'}</th>${O.map(o=>`<th class="c" style="text-align:center">${chip(o.id)}<div class="small muted" style="font-weight:600">cible ${hfmt(HMODE==='mois'?hMois(D,o):o.hSem)}</div></th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="small dim">Sous chaque total : l'écart avec la cible du contrat (<span class="neg">+ au-delà</span>, <span class="warn">− heures en moins</span>, <span class="pos">✓ conforme</span>). <span class="dot cg"></span> congé sur la période.</p></div>`;
+  const gs=$('goSess');if(gs)gs.onclick=()=>{VIEW='regles';render();window.scrollTo(0,0);};
   el.querySelectorAll('[data-hm]').forEach(b=>b.onclick=()=>{HMODE=b.dataset.hm;render();});
   $('hF').onchange=e=>{HFILTRE=e.target.value;render();};
   $('hCsv').onclick=()=>{const L=[[HMODE==='mois'?'Mois':'Semaine',...O.flatMap(o=>[nomComplet(o)+' (h)',nomComplet(o)+' cible',nomComplet(o)+' sup',nomComplet(o)+' récup'])]];
